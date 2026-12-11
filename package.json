@@ -1,0 +1,12 @@
+{
+  "name": "ticket-man",
+  "private": true,
+  "workspaces": ["client", "server"],
+  "scripts": {
+    "dev": "bun run --filter '*' --parallel dev",
+    "build": "bun run --filter '*' build",
+    "typecheck": "bun run --filter '*' typecheck",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down"
+  }
+}

@@ -1,0 +1,10 @@
+// Models are added in Phase 2 (auth tables) and Phase 4 (tickets).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
