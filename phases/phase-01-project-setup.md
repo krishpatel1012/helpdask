@@ -3,8 +3,8 @@ Why first: every other phase needs the project and the database. Nothing can be 
 
 - [x] Create the Bun workspace with `server` (Express) and `client` (React + Vite), both in TypeScript
 - [ ] Add Tailwind CSS and shadcn/ui
-- [ ] Set up a local PostgreSQL database (for example with Docker)
-- [ ] Add Prisma and connect it to the database
+- [x] Set up a local PostgreSQL database (native PostgreSQL 19, database `helpdesk`)
+- [x] Add Prisma and connect it to the database
 - [x] Create `.env.example` listing all environment variables
 - [ ] Set up ESLint and Prettier
 - [ ] Create a git repository and push the first commit

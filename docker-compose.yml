@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_USER: ticketman
       POSTGRES_PASSWORD: ticketman
-      POSTGRES_DB: ticketman
+      POSTGRES_DB: helpdesk
     ports:
       - "5432:5432"
     volumes:
