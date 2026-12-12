@@ -127,4 +127,11 @@
   html {
     @apply font-sans;
     }
+  /* Hide Chrome's autofill colors. Its background is !important, so it can't be
+     overridden; clipping it to the text (painted over by the fill) hides it. */
+  input:autofill {
+    background-clip: text;
+    -webkit-text-fill-color: var(--foreground);
+    caret-color: var(--foreground);
+  }
 }
