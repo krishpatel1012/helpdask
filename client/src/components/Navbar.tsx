@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { NavLink, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { authClient } from "../lib/auth-client";
+import { Role } from "../lib/role";
 
 export function Navbar() {
   const { data: session } = authClient.useSession();
@@ -23,7 +24,17 @@ export function Navbar() {
   return (
     <header className="border-b bg-background">
       <nav className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3">
-        <span className="text-lg font-semibold">Ticket Man</span>
+        <div className="flex items-center gap-6">
+          <span className="text-lg font-semibold">Ticket Man</span>
+          {user?.role === Role.Admin && (
+            <NavLink
+              to="/users"
+              className="text-sm text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+            >
+              Users
+            </NavLink>
+          )}
+        </div>
         {user && (
           <div className="flex items-center gap-4">
             <span className="text-sm text-muted-foreground">{user.name || user.email}</span>
