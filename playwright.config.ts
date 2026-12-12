@@ -1,0 +1,56 @@
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { defineConfig, devices } from "@playwright/test";
+
+const CLIENT_PORT = 5190;
+
+function loadTestEnv() {
+  try {
+    return parseEnv(readFileSync("server/.env.test", "utf8")) as Record<string, string>;
+  } catch (cause) {
+    throw new Error("Cannot read server/.env.test. Copy server/.env.test.example to create it.", {
+      cause,
+    });
+  }
+}
+
+// Passed to the server as real environment variables, which win over server/.env.
+const testEnv = loadTestEnv();
+const apiUrl = `http://localhost:${testEnv.PORT}`;
+
+export default defineConfig({
+  testDir: "./e2e",
+  // All tests share one server and one database, so run them one at a time.
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  reporter: [["list"], ["html", { open: "never" }]],
+  use: {
+    baseURL: `http://localhost:${CLIENT_PORT}`,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Own ports, and never reuse a running server: it could be using the development database.
+  webServer: [
+    {
+      name: "server",
+      // Empties the test database and seeds the admin before every run.
+      command: "bun src/reset-test-db.ts && bun src/seed.ts && bun src/index.ts",
+      cwd: "server",
+      // Playwright defaults NODE_ENV to "test", which relaxes some Better Auth checks.
+      env: { ...testEnv, NODE_ENV: "development" },
+      url: `${apiUrl}/api/health`,
+      reuseExistingServer: false,
+    },
+    {
+      name: "client",
+      command: `bun --bun vite --port ${CLIENT_PORT}`,
+      cwd: "client",
+      env: { API_URL: apiUrl, NODE_ENV: "development" },
+      url: `http://localhost:${CLIENT_PORT}`,
+      reuseExistingServer: false,
+    },
+  ],
+});

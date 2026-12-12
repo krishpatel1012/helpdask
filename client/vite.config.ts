@@ -15,8 +15,9 @@ export default defineConfig({
     strictPort: true,
     // Send /api requests to the Express server during development,
     // so the browser sees one origin and auth cookies just work.
+    // API_URL is set by playwright.config.ts to reach the test server.
     proxy: {
-      "/api": "http://localhost:3000",
+      "/api": process.env.API_URL ?? "http://localhost:3000",
     },
   },
 });

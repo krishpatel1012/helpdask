@@ -20,6 +20,8 @@ export const auth = betterAuth({
   // Public sign-up is off: the admin creates agent accounts (seed script / admin plugin).
   emailAndPassword: { enabled: true, disableSignUp: true },
   trustedOrigins,
+  // Off in development and Playwright tests, where repeated logins would hit the limit.
+  rateLimit: { enabled: process.env.NODE_ENV === "production" },
   plugins: [
     admin({
       ac,

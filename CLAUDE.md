@@ -22,6 +22,7 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 - `bun run dev`: start client (http://localhost:5180) and server (http://localhost:3000)
 - `bun run typecheck` / `bun run build`
 - `bun run --filter server db:generate | db:migrate | db:studio | db:seed` (seed creates the admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`)
+- `bun run test:e2e` / `bun run test:e2e:ui`: Playwright tests in `e2e/` (config in `playwright.config.ts`). It starts its own client (5190) and server (3100) using `server/.env.test`, and empties and re-seeds the separate `helpdesk_test` database before every run.
 
 ## Project-specific gotchas
 - Node on this machine is 20.18, too old for Vite and Prisma 7. Run them with Bun: scripts use `bun --bun vite` and `bun --bun prisma`. Keep it that way.
@@ -32,6 +33,9 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 - The `@/` alias is set in both `client/tsconfig.json` and `client/vite.config.ts`; keep them in sync. No `baseUrl`.
 - Chrome's autofill background is `!important`; the `input:autofill` rule in `client/src/index.css` hides it for all inputs.
 - Express 5 forwards errors from async handlers to the error middleware automatically.
+- Better Auth rate limiting is on only when `NODE_ENV=production` (set by the server's `start` script; a host using another start command must set it). It covers `/api/auth/*` only, not our own routes. At deployment, check that the host sends the client IP in `x-forwarded-for` or set `advanced.ipAddress` in `auth.ts`; otherwise all users share one limit (3 sign-ins per 10 seconds).
+- Playwright: `server/.env.test` is git-ignored; create it from `server/.env.test.example`. `server/src/reset-test-db.ts` deletes data and only accepts databases ending in `_test`; keep that check. Keep `reuseExistingServer: false` (a running server may use the dev database), `workers: 1` (tests share one database) and `NODE_ENV: "development"` for the test server (`test` turns off Better Auth's origin checks).
+- `API_URL` overrides the Vite proxy target (default `http://localhost:3000`); only Playwright sets it.
 
 ## Decisions so far
 - Ticket statuses: Open, Resolved, Closed. Categories: General question, Technical question, Refund request.
