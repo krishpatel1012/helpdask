@@ -19,7 +19,7 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 ## Commands (run from the project root)
 - `bun run dev`: start client (http://localhost:5180) and server (http://localhost:3000)
 - `bun run typecheck` / `bun run build`
-- `bun run --filter server db:generate | db:migrate | db:studio`
+- `bun run --filter server db:generate | db:migrate | db:studio | db:seed` (seed creates the admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`)
 
 ## Project-specific gotchas
 - Node on this machine is 20.18, too old for Vite and Prisma 7. Run them with Bun: scripts use `bun --bun vite` and `bun --bun prisma`. Keep it that way.
