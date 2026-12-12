@@ -7,8 +7,8 @@ Why now: almost every page and API route depends on knowing who the user is and 
 - [x] Add the admin plugin with `admin` and `agent` roles
 - [x] Run the migration for the auth tables (user, session, account)
 - [x] Write a seed script that creates the first admin from environment variables
-- [ ] Build the login page
-- [ ] Add logout
+- [x] Build the login page
+- [x] Add logout
 - [ ] Protect all pages and API routes: logged-out users go to the login page
 - [ ] Add a role check helper for admin-only pages
 
