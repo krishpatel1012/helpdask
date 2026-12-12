@@ -1,4 +1,7 @@
+import { CircleAlert, CircleCheck, LoaderCircle, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { authClient } from "../lib/auth-client";
 
 // Shape of the JSON returned by GET /api/health on the server.
@@ -13,22 +16,29 @@ type HealthState =
   | { kind: "database-down" }
   | { kind: "server-down" };
 
-const MESSAGES: Record<HealthState["kind"], { text: string; className: string }> = {
+const MESSAGES: Record<
+  HealthState["kind"],
+  { text: string; icon: LucideIcon; variant: "default" | "destructive" }
+> = {
   loading: {
     text: "Checking the system...",
-    className: "border-gray-200 bg-gray-50 text-gray-700",
+    icon: LoaderCircle,
+    variant: "default",
   },
   ok: {
     text: "All systems are working. The server and database are connected.",
-    className: "border-green-200 bg-green-50 text-green-800",
+    icon: CircleCheck,
+    variant: "default",
   },
   "database-down": {
     text: "The server is running, but it cannot reach the database.",
-    className: "border-amber-200 bg-amber-50 text-amber-800",
+    icon: CircleAlert,
+    variant: "destructive",
   },
   "server-down": {
     text: "Cannot reach the server. Make sure it is running on port 3000.",
-    className: "border-red-200 bg-red-50 text-red-800",
+    icon: CircleAlert,
+    variant: "destructive",
   },
 };
 
@@ -69,29 +79,28 @@ export function HomePage() {
     return () => controller.abort();
   }, [check]);
 
-  const message = MESSAGES[health.kind];
+  const { text, icon: Icon, variant } = MESSAGES[health.kind];
 
   return (
     <div className="max-w-xl">
       <h1 className="text-2xl font-semibold">Welcome, {session?.user.name || session?.user.email}</h1>
 
       <section className="mt-6">
-        <h2 className="text-sm font-medium text-gray-500">System status</h2>
-        <p role="status" className={`mt-2 rounded-md border p-4 ${message.className}`}>
-          {message.text}
-        </p>
+        <h2 className="text-sm font-medium text-muted-foreground">System status</h2>
+        <Alert role="status" variant={variant} className="mt-2">
+          <Icon className={health.kind === "loading" ? "animate-spin" : undefined} />
+          <AlertDescription>{text}</AlertDescription>
+        </Alert>
 
         <div className="mt-3 flex items-center gap-4">
-          <button
-            type="button"
+          <Button
             onClick={() => check(new AbortController().signal)}
             disabled={health.kind === "loading"}
-            className="rounded-md bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-700 disabled:opacity-50"
           >
             Check again
-          </button>
+          </Button>
           {checkedAt && (
-            <span className="text-sm text-gray-500">
+            <span className="text-sm text-muted-foreground">
               Last checked at {checkedAt.toLocaleTimeString()}
             </span>
           )}

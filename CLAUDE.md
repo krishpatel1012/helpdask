@@ -14,6 +14,7 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 ## Stack
 - Bun workspaces: `client/` (React + Vite + Tailwind) and `server/` (Express 5 + Prisma 7 + PostgreSQL)
 - Auth: Better Auth, email + password, **database sessions** (not Auth.js: its Credentials provider only supports JWT). Mount its handler at `/api/auth/*splat` before `express.json()`.
+- UI: shadcn/ui (Base UI, default `nova` style, neutral theme) in `client/src/components/ui`. Use these components and theme tokens (`bg-background`, `text-muted-foreground`) rather than raw colors. Add more from `client/` with `bunx --bun shadcn@latest add <name>`. `@/` maps to `client/src`.
 - AI: Claude API via `@anthropic-ai/sdk`. Background jobs: pg-boss.
 
 ## Commands (run from the project root)
