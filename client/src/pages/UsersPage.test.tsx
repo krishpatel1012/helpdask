@@ -78,7 +78,7 @@ describe("UsersPage", () => {
     expect(table).toHaveAttribute("aria-busy", "false");
 
     const headers = within(table).getAllByRole("columnheader").map((th) => th.textContent);
-    expect(headers).toEqual(["Name", "Email", "Role", "Status", "Created"]);
+    expect(headers).toEqual(["Name", "Email", "Role", "Status", "Created", "Actions"]);
     // Header row + one row per user, in the order the API returned them.
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(4);
@@ -215,6 +215,60 @@ describe("UsersPage", () => {
 
       expect(await screen.findByText("Name must be at least 3 characters.")).toBeInTheDocument();
       expect(post).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("editing a user", () => {
+    it("shows an Edit button on every row", async () => {
+      mockUsers([admin, agent, disabledAgent]);
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(admin.email);
+
+      for (const user of [admin, agent, disabledAgent]) {
+        expect(
+          rowWith(user.email).getByRole("button", { name: `Edit ${user.name}` }),
+        ).toBeInTheDocument();
+      }
+    });
+
+    it("opens the dialog with that row's data", async () => {
+      mockUsers([admin, agent]);
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(agent.email);
+
+      fireEvent.click(screen.getByRole("button", { name: `Edit ${agent.name}` }));
+      await screen.findByRole("dialog", { name: "Edit user" });
+
+      expect(screen.getByLabelText("Name")).toHaveValue(agent.name);
+      expect(screen.getByLabelText("Email")).toHaveValue(agent.email);
+      expect(screen.getByLabelText("New password")).toHaveValue("");
+    });
+
+    it("shows the saved changes in the table and closes the dialog", async () => {
+      const renamed = { ...agent, name: "Bobby Renamed" };
+      const get = vi
+        .spyOn(api, "get")
+        .mockResolvedValueOnce({ data: { users: [admin, agent] } } as AxiosResponse)
+        .mockResolvedValue({ data: { users: [admin, renamed] } } as AxiosResponse);
+      const patch = vi
+        .spyOn(api, "patch")
+        .mockResolvedValue({ data: { user: renamed } } as AxiosResponse);
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(agent.email);
+
+      fireEvent.click(screen.getByRole("button", { name: `Edit ${agent.name}` }));
+      await screen.findByRole("dialog", { name: "Edit user" });
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: renamed.name } });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(patch).toHaveBeenCalledWith(`/users/${agent.id}`, {
+        name: renamed.name,
+        email: agent.email,
+      });
+      // The list is fetched again after saving.
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(rowWith(agent.email).getByText(renamed.name)).toBeInTheDocument();
     });
   });
 });

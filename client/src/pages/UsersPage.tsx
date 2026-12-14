@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CreateUserDialog } from "../components/CreateUserDialog";
+import { EditUserDialog } from "../components/EditUserDialog";
 import { Role } from "../lib/role";
 import { type User, usersQuery } from "../lib/users";
 
@@ -45,6 +46,9 @@ export function UsersPage() {
                 {COLUMNS.map((column) => (
                   <TableHead key={column}>{column}</TableHead>
                 ))}
+                <TableHead className="w-12">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -56,6 +60,7 @@ export function UsersPage() {
                           <Skeleton className="h-4 w-24" />
                         </TableCell>
                       ))}
+                      <TableCell />
                     </TableRow>
                   ))
                 : users.map((user) => <UserRow key={user.id} user={user} />)}
@@ -85,6 +90,9 @@ function UserRow({ user }: { user: User }) {
       </TableCell>
       <TableCell className="text-muted-foreground">
         {new Date(user.createdAt).toLocaleDateString()}
+      </TableCell>
+      <TableCell className="text-right">
+        <EditUserDialog user={user} />
       </TableCell>
     </TableRow>
   );

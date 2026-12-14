@@ -46,3 +46,26 @@ export async function createUser(values: CreateUserValues): Promise<User> {
   const { data } = await api.post<{ user: User }>("/users", values);
   return data.user;
 }
+
+// Keep in sync with updateUserSchema in server/src/modules/users/users.schema.ts.
+// The form always holds a string password; empty means "keep the current password".
+export const updateUserSchema = z.object({
+  name: createUserSchema.shape.name,
+  email: createUserSchema.shape.email,
+  password: z
+    .string()
+    .refine((value) => value === "" || value.length >= 8, {
+      error: "Password must be at least 8 characters.",
+    })
+    .max(128, { error: "Password must be at most 128 characters." }),
+});
+
+export type UpdateUserValues = z.infer<typeof updateUserSchema>;
+
+// PATCH /api/users/:id. Leaves `password` out when it is empty, so it is not changed.
+// Rejects with status 409 when the email is taken.
+export async function updateUser(id: string, { password, ...values }: UpdateUserValues) {
+  const body = password ? { ...values, password } : values;
+  const { data } = await api.patch<{ user: User }>(`/users/${id}`, body);
+  return data.user;
+}

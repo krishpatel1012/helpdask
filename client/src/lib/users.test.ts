@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createUserSchema } from "./users";
+import { createUserSchema, updateUserSchema } from "./users";
 
 const valid = { name: "Dana Agent", email: "dana@example.com", password: "secret-password" };
 
@@ -80,6 +80,48 @@ describe("createUserSchema", () => {
       name: "Name must be at least 3 characters.",
       email: "Enter a valid email address.",
       password: "Password must be at least 8 characters.",
+    });
+  });
+});
+
+describe("updateUserSchema", () => {
+  const edit = { name: "Bob Agent", email: "bob@example.com", password: "" };
+
+  function editErrors(values: Record<string, unknown>) {
+    const result = updateUserSchema.safeParse(values);
+    if (result.success) return {};
+    return Object.fromEntries(result.error.issues.map((i) => [String(i.path[0]), i.message]));
+  }
+
+  it("accepts an empty password (keep the current one)", () => {
+    expect(editErrors(edit)).toEqual({});
+  });
+
+  it("rejects a new password shorter than 8 characters", () => {
+    expect(editErrors({ ...edit, password: "1234567" })).toEqual({
+      password: "Password must be at least 8 characters.",
+    });
+  });
+
+  it("accepts a new password of 8 to 128 characters", () => {
+    expect(editErrors({ ...edit, password: "x".repeat(8) })).toEqual({});
+    expect(editErrors({ ...edit, password: "x".repeat(128) })).toEqual({});
+  });
+
+  it("rejects a new password longer than 128 characters", () => {
+    expect(editErrors({ ...edit, password: "x".repeat(129) })).toEqual({
+      password: "Password must be at most 128 characters.",
+    });
+  });
+
+  it("drops a role, which cannot be edited", () => {
+    expect(updateUserSchema.parse({ ...edit, role: "admin" })).toEqual(edit);
+  });
+
+  it("uses the same name and email rules as the create form", () => {
+    expect(editErrors({ ...edit, name: "Al", email: "bad" })).toEqual({
+      name: "Name must be at least 3 characters.",
+      email: "Enter a valid email address.",
     });
   });
 });

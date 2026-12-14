@@ -15,3 +15,18 @@ export const createUserSchema = z.object({
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+// Keep in sync with updateUserSchema in client/src/lib/users.ts.
+// The role is not editable. An empty or missing password means "keep the current password".
+export const updateUserSchema = z.object({
+  name: createUserSchema.shape.name,
+  email: createUserSchema.shape.email,
+  password: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    createUserSchema.shape.password.optional(),
+  ),
+});
+
+export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+
+export const userIdParamsSchema = z.object({ id: z.string().min(1) });
