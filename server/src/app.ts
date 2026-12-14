@@ -3,6 +3,7 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
 import { healthRouter } from "./routes/health";
 import { meRouter } from "./routes/me";
+import { usersRouter } from "./routes/users";
 
 export const app = express();
 
@@ -13,6 +14,7 @@ app.use(express.json());
 
 app.use("/api/health", healthRouter);
 app.use("/api/me", meRouter);
+app.use("/api/users", usersRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found" });

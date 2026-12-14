@@ -18,7 +18,7 @@ Each phase has its own file in the `phases` folder, with its reason, task checkl
 |---|---|---|---|---|
 | 1 | [Project Setup](phases/phase-01-project-setup.md) | 8 | None | In progress |
 | 2 | [Authentication and Users](phases/phase-02-authentication-and-users.md) | 10 | 1 | In progress |
-| 3 | [User Management (Admin Only)](phases/phase-03-user-management.md) | 6 | 2 | Not started |
+| 3 | [User Management (Admin Only)](phases/phase-03-user-management.md) | 6 | 2 | In progress |
 | 4 | [Ticket Data Model](phases/phase-04-ticket-data-model.md) | 6 | 1 | Not started |
 | 5 | [Ticket List and Ticket Detail](phases/phase-05-ticket-list-and-ticket-detail.md) | 9 | 2, 4 | Not started |
 | 6 | [Receiving and Sending Email](phases/phase-06-receiving-and-sending-email.md) | 9 | 5, email service chosen | Not started |
