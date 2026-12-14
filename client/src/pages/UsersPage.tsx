@@ -11,6 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { CreateUserDialog } from "../components/CreateUserDialog";
 import { Role } from "../lib/role";
 import { type User, usersQuery } from "../lib/users";
 
@@ -21,8 +22,13 @@ export function UsersPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold">Users</h1>
-      <p className="mt-1 text-sm text-muted-foreground">All admins and agents.</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Users</h1>
+          <p className="mt-1 text-sm text-muted-foreground">All admins and agents.</p>
+        </div>
+        <CreateUserDialog />
+      </div>
 
       <div className="mt-6">
         {isError ? (

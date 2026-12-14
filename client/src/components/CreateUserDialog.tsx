@@ -1,0 +1,132 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { createUser, createUserSchema } from "../lib/users";
+
+// "New user" button that opens a form to create an agent account.
+export function CreateUserDialog() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button />}>
+        <Plus />
+        New user
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>New user</DialogTitle>
+          <DialogDescription>Create an agent account.</DialogDescription>
+        </DialogHeader>
+        {/* The dialog unmounts its content when closed, so the form starts empty each time. */}
+        <CreateUserForm onCreated={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CreateUserForm({ onCreated }: { onCreated: () => void }) {
+  const queryClient = useQueryClient();
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(createUserSchema),
+    // Validate on submit, then live as the user types. Not on blur: closing the
+    // dialog blurs the focused field and would show an error while it closes.
+    mode: "onSubmit",
+    reValidateMode: "onChange",
+    defaultValues: { name: "", email: "", password: "" },
+  });
+
+  const mutation = useMutation({
+    mutationFn: createUser,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      onCreated();
+    },
+    onError: (error) => {
+      if (isAxiosError(error) && error.response?.status === 409) {
+        setError("email", { message: "A user with this email already exists." });
+        return;
+      }
+      setError("root.server", { message: "Could not create the user. Please try again." });
+    },
+  });
+
+  return (
+    <form onSubmit={handleSubmit((values) => mutation.mutate(values))} noValidate>
+      <FieldGroup>
+        <Field data-invalid={!!errors.name}>
+          <FieldLabel htmlFor="new-user-name">Name</FieldLabel>
+          <Input
+            id="new-user-name"
+            autoComplete="off"
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? "new-user-name-error" : undefined}
+            {...register("name")}
+          />
+          <FieldError id="new-user-name-error" errors={[errors.name]} />
+        </Field>
+
+        <Field data-invalid={!!errors.email}>
+          <FieldLabel htmlFor="new-user-email">Email</FieldLabel>
+          <Input
+            id="new-user-email"
+            type="email"
+            autoComplete="off"
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? "new-user-email-error" : undefined}
+            {...register("email")}
+          />
+          <FieldError id="new-user-email-error" errors={[errors.email]} />
+        </Field>
+
+        <Field data-invalid={!!errors.password}>
+          <FieldLabel htmlFor="new-user-password">Password</FieldLabel>
+          <Input
+            id="new-user-password"
+            type="password"
+            autoComplete="new-password"
+            aria-invalid={!!errors.password}
+            aria-describedby={errors.password ? "new-user-password-error" : undefined}
+            {...register("password")}
+          />
+          <FieldError id="new-user-password-error" errors={[errors.password]} />
+        </Field>
+
+        {errors.root?.server && (
+          <Alert variant="destructive">
+            <AlertDescription>{errors.root.server.message}</AlertDescription>
+          </Alert>
+        )}
+
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+          <Button type="submit" disabled={mutation.isPending}>
+            {mutation.isPending ? "Creating..." : "Create user"}
+          </Button>
+        </DialogFooter>
+      </FieldGroup>
+    </form>
+  );
+}

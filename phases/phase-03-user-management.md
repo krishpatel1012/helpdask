@@ -2,7 +2,7 @@
 Why now: it builds directly on login and roles. It also gives you agent accounts to test the rest of the system with.
 
 - [x] Users page: list all admins and agents
-- [ ] Form to create an agent (name, email, password)
+- [x] Form to create an agent (name, email, password)
 - [ ] Edit a user's name and role
 - [ ] Disable a user, which also ends their active sessions
 - [ ] Reset a user's password

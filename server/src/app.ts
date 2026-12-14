@@ -3,7 +3,7 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
 import { healthRouter } from "./routes/health";
 import { meRouter } from "./routes/me";
-import { usersRouter } from "./routes/users";
+import { usersRouter } from "./modules/users";
 
 export const app = express();
 
