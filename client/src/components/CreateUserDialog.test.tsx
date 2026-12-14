@@ -106,6 +106,70 @@ describe("CreateUserDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("clears an error as soon as the field is fixed", async () => {
+    renderWithQueryClient(<CreateUserDialog />);
+    await openDialog();
+    fill({ ...valid, name: "Al" });
+    submit();
+    await screen.findByText("Name must be at least 3 characters.");
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ali" } });
+
+    await waitFor(() =>
+      expect(screen.queryByText("Name must be at least 3 characters.")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("marks an invalid field and links it to its error message", async () => {
+    renderWithQueryClient(<CreateUserDialog />);
+    await openDialog();
+    fill({ ...valid, email: "bad" });
+    submit();
+
+    const email = screen.getByLabelText("Email");
+    await waitFor(() => expect(email).toHaveAttribute("aria-invalid", "true"));
+    expect(email).toHaveAccessibleDescription("Enter a valid email address.");
+    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("sends trimmed name and email", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({ data: { user: {} } } as AxiosResponse);
+    renderWithQueryClient(<CreateUserDialog />);
+    await openDialog();
+
+    fill({ name: "  Dana Agent ", email: " dana@example.com ", password: valid.password });
+    submit();
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/users", valid));
+  });
+
+  it("disables the submit button while the user is being created", async () => {
+    // A request that never finishes keeps the form in its pending state.
+    vi.spyOn(api, "post").mockReturnValue(new Promise(() => {}));
+    renderWithQueryClient(<CreateUserDialog />);
+    await openDialog();
+
+    fill(valid);
+    submit();
+
+    const button = await screen.findByRole("button", { name: "Creating..." });
+    expect(button).toBeDisabled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes without sending when the X button is clicked", async () => {
+    const post = vi.spyOn(api, "post");
+    renderWithQueryClient(<CreateUserDialog />);
+    await openDialog();
+    fill(valid);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("shows an alert when the server fails", async () => {
     vi.spyOn(api, "post").mockRejectedValue(new Error("Network Error"));
     renderWithQueryClient(<CreateUserDialog />);

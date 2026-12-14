@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
@@ -129,5 +129,92 @@ describe("UsersPage", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not load the users. Please try again.");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  describe("creating a user", () => {
+    const newAgent: User = {
+      id: "u4",
+      name: "Dana New",
+      email: "dana@example.com",
+      role: Role.Agent,
+      banned: false,
+      createdAt: "2026-04-01T10:00:00.000Z",
+    };
+
+    async function submitNewUser() {
+      fireEvent.click(screen.getByRole("button", { name: "New user" }));
+      await screen.findByRole("dialog", { name: "New user" });
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: newAgent.name } });
+      fireEvent.change(screen.getByLabelText("Email"), { target: { value: newAgent.email } });
+      fireEvent.change(screen.getByLabelText("Password"), {
+        target: { value: "secret-password" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Create user" }));
+    }
+
+    it("shows a New user button next to the heading", async () => {
+      mockUsers([admin]);
+      renderWithQueryClient(<UsersPage />);
+
+      await screen.findByText(admin.email);
+      expect(screen.getByRole("button", { name: "New user" })).toBeInTheDocument();
+    });
+
+    it("adds the new user to the table and closes the dialog", async () => {
+      const get = vi
+        .spyOn(api, "get")
+        .mockResolvedValueOnce({ data: { users: [admin] } } as AxiosResponse)
+        .mockResolvedValue({ data: { users: [admin, newAgent] } } as AxiosResponse);
+      const post = vi
+        .spyOn(api, "post")
+        .mockResolvedValue({ data: { user: newAgent } } as AxiosResponse);
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(admin.email);
+
+      await submitNewUser();
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(post).toHaveBeenCalledWith("/users", {
+        name: newAgent.name,
+        email: newAgent.email,
+        password: "secret-password",
+      });
+      // The list is fetched again after the user is created.
+      expect(get).toHaveBeenCalledTimes(2);
+      const row = rowWith(newAgent.email);
+      expect(row.getByText(newAgent.name)).toBeInTheDocument();
+      expect(row.getByText("Agent")).toBeInTheDocument();
+    });
+
+    it("keeps the dialog open and the table unchanged when creating fails", async () => {
+      const get = mockUsers([admin]);
+      vi.spyOn(api, "post").mockRejectedValue(new Error("Network Error"));
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(admin.email);
+
+      await submitNewUser();
+
+      const dialog = await screen.findByRole("dialog", { name: "New user" });
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Could not create the user. Please try again.",
+      );
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("cell", { name: newAgent.email })).not.toBeInTheDocument();
+    });
+
+    it("does not send the form when the name is shorter than 3 characters", async () => {
+      mockUsers([admin]);
+      const post = vi.spyOn(api, "post");
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(admin.email);
+
+      fireEvent.click(screen.getByRole("button", { name: "New user" }));
+      await screen.findByRole("dialog", { name: "New user" });
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Al" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create user" }));
+
+      expect(await screen.findByText("Name must be at least 3 characters.")).toBeInTheDocument();
+      expect(post).not.toHaveBeenCalled();
+    });
   });
 });
