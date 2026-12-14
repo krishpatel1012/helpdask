@@ -1,5 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,31 +12,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Role } from "../lib/role";
-import { fetchUsers, type User } from "../lib/users";
-
-type UsersState =
-  | { kind: "loading" }
-  | { kind: "error" }
-  | { kind: "loaded"; users: User[] };
+import { type User, usersQuery } from "../lib/users";
 
 const COLUMNS = ["Name", "Email", "Role", "Status", "Created"];
 
 export function UsersPage() {
-  const [state, setState] = useState<UsersState>({ kind: "loading" });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchUsers(controller.signal)
-      .then((users) => setState({ kind: "loaded", users }))
-      .catch((err) => {
-        // Ignore cancelled requests (the page was left before the reply came).
-        if (!controller.signal.aborted) {
-          console.error(err);
-          setState({ kind: "error" });
-        }
-      });
-    return () => controller.abort();
-  }, []);
+  const { data: users, isPending, isError } = useQuery(usersQuery);
 
   return (
     <div>
@@ -44,15 +25,15 @@ export function UsersPage() {
       <p className="mt-1 text-sm text-muted-foreground">All admins and agents.</p>
 
       <div className="mt-6">
-        {state.kind === "error" ? (
+        {isError ? (
           <Alert variant="destructive">
             <CircleAlert />
             <AlertDescription>Could not load the users. Please try again.</AlertDescription>
           </Alert>
-        ) : state.kind === "loaded" && state.users.length === 0 ? (
+        ) : users?.length === 0 ? (
           <p className="text-sm text-muted-foreground">No users yet.</p>
         ) : (
-          <Table aria-label="Users" aria-busy={state.kind === "loading"}>
+          <Table aria-label="Users" aria-busy={isPending}>
             <TableHeader>
               <TableRow>
                 {COLUMNS.map((column) => (
@@ -61,7 +42,7 @@ export function UsersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {state.kind === "loading"
+              {users === undefined
                 ? [0, 1, 2].map((row) => (
                     <TableRow key={row}>
                       {COLUMNS.map((column) => (
@@ -71,7 +52,7 @@ export function UsersPage() {
                       ))}
                     </TableRow>
                   ))
-                : state.users.map((user) => <UserRow key={user.id} user={user} />)}
+                : users.map((user) => <UserRow key={user.id} user={user} />)}
             </TableBody>
           </Table>
         )}

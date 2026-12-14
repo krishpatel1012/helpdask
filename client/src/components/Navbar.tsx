@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { Role } from "../lib/role";
 export function Navbar() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut() {
@@ -14,6 +16,8 @@ export function Navbar() {
     try {
       await authClient.signOut();
     } finally {
+      // Drop cached API data (e.g. the users list) so the next user can't see it.
+      queryClient.clear();
       setSigningOut(false);
       navigate("/login", { replace: true });
     }

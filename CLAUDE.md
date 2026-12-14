@@ -16,6 +16,12 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 - Auth: Better Auth, email + password, **database sessions** (not Auth.js: its Credentials provider only supports JWT). Mount its handler at `/api/auth/*splat` before `express.json()`. Public sign-up is off. Roles: use the `Role` enum in `server/src/lib/permissions.ts`, not strings. Allowed client origins come from `TRUSTED_ORIGINS`. Protect API routes with `requireAuth` (`server/src/middleware/require-auth.ts`, sets `res.locals.user`) and pages by nesting them under `RequireAuth` in `client/src/App.tsx`.
 - UI: shadcn/ui (Base UI, default `nova` style, neutral theme) in `client/src/components/ui`. Use these components and theme tokens (`bg-background`, `text-muted-foreground`) rather than raw colors. Add more from `client/` with `bunx --bun shadcn@latest add <name>`. `@/` maps to `client/src`.
 - Forms: react-hook-form + Zod (`zodResolver`) with shadcn `Field` / `FieldLabel` / `Input` / `FieldError`; request-level errors go in a destructive `Alert`. Copy the pattern in `client/src/pages/LoginPage.tsx`.
+- Data fetching: always use **axios** for HTTP calls and **TanStack Query** (`@tanstack/react-query`) for server state. Don't use `fetch`, and don't load data in `useEffect` + `useState`.
+  - Call our API through the shared axios instance `api` in `client/src/lib/api.ts` (base URL `/api`, so write `api.get("/users")`). Don't call `axios.get` directly or create other instances.
+  - Reads: `useQuery`. Put the fetch function and its `queryOptions` (query key + `queryFn`) together in `client/src/lib/<resource>.ts`, like `fetchUsers` / `usersQuery` in `client/src/lib/users.ts`. Pass the query's `signal` to axios so leaving a page cancels the request.
+  - Writes (create, update, delete): `useMutation`, then `queryClient.invalidateQueries({ queryKey: [...] })` to refresh the affected lists.
+  - Use the query's `isPending` / `isError` for loading and error UI (skeletons, destructive `Alert`).
+  - The `QueryClient` and its defaults (retry once, never on 4xx) are in `client/src/lib/query-client.ts`; sign-out clears its cache. Better Auth calls (`authClient`) are the exception: they keep using the auth client.
 - AI: Claude API via `@anthropic-ai/sdk`. Background jobs: pg-boss.
 
 ## Commands (run from the project root)

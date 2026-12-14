@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
+import axios from "axios";
 import { CircleAlert, CircleCheck, LoaderCircle, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 
 // Shape of the JSON returned by GET /api/health on the server.
@@ -44,40 +46,31 @@ const MESSAGES: Record<
 
 async function fetchHealth(signal: AbortSignal): Promise<HealthState> {
   try {
-    const res = await fetch("/api/health", { signal });
     // The server answers 503 with a JSON body when the database is down,
-    // so read the body for both 200 and 503.
-    const data = (await res.json()) as HealthResponse;
+    // so accept both 200 and 503.
+    const { data } = await api.get<HealthResponse>("/health", {
+      signal,
+      validateStatus: (status) => status === 200 || status === 503,
+    });
+    // A non-JSON reply comes back as a string.
+    if (typeof data !== "object" || data === null) return { kind: "server-down" };
     return data.database === "ok" ? { kind: "ok" } : { kind: "database-down" };
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    // Network error or a non-JSON reply (e.g. the proxy could not reach the server).
+    // Let TanStack Query see cancellations (page left, or a newer check started).
+    if (axios.isCancel(err)) throw err;
+    // Network error or another status (e.g. the proxy could not reach the server).
     return { kind: "server-down" };
   }
 }
 
 export function HomePage() {
   const { data: session } = authClient.useSession();
-  const [health, setHealth] = useState<HealthState>({ kind: "loading" });
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
-
-  const check = useCallback((signal: AbortSignal) => {
-    setHealth({ kind: "loading" });
-    fetchHealth(signal)
-      .then((result) => {
-        setHealth(result);
-        setCheckedAt(new Date());
-      })
-      .catch(() => {
-        // Request was cancelled (component unmounted or a newer check started).
-      });
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    check(controller.signal);
-    return () => controller.abort();
-  }, [check]);
+  const { data, isFetching, dataUpdatedAt, refetch } = useQuery({
+    queryKey: ["health"],
+    queryFn: ({ signal }) => fetchHealth(signal),
+  });
+  // Show "Checking..." during every check, including "Check again" and refetches.
+  const health: HealthState = isFetching || !data ? { kind: "loading" } : data;
 
   const { text, icon: Icon, variant } = MESSAGES[health.kind];
 
@@ -94,14 +87,14 @@ export function HomePage() {
 
         <div className="mt-3 flex items-center gap-4">
           <Button
-            onClick={() => check(new AbortController().signal)}
+            onClick={() => refetch()}
             disabled={health.kind === "loading"}
           >
             Check again
           </Button>
-          {checkedAt && (
+          {dataUpdatedAt > 0 && (
             <span className="text-sm text-muted-foreground">
-              Last checked at {checkedAt.toLocaleTimeString()}
+              Last checked at {new Date(dataUpdatedAt).toLocaleTimeString()}
             </span>
           )}
         </div>
