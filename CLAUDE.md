@@ -14,7 +14,10 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 ## Stack
 - Bun workspaces: `client/` (React + Vite + Tailwind) and `server/` (Express 5 + Prisma 7 + PostgreSQL)
 - Auth: Better Auth, email + password, **database sessions** (not Auth.js: its Credentials provider only supports JWT). Mount its handler at `/api/auth/*splat` before `express.json()`. Public sign-up is off. Roles: use the `Role` enum in `server/src/lib/permissions.ts`, not strings. Allowed client origins come from `TRUSTED_ORIGINS`. Protect API routes with `requireAuth` (`server/src/middleware/require-auth.ts`, sets `res.locals.user`) and pages by nesting them under `RequireAuth` in `client/src/App.tsx`.
+- Admin-only features need both guards: `requireAuth, requireAdmin` on the API router (`server/src/middleware/require-admin.ts`, 403 for agents; see `server/src/routes/users.ts`) and the page nested under `RequireAdmin` in `client/src/App.tsx`. Hiding a navbar link is not protection.
+- API responses: query with an explicit Prisma `select` so only whitelisted fields leave the server (never passwords, sessions or accounts). The e2e tests assert the exact keys of each response, so a new field fails a test and gets reviewed.
 - UI: shadcn/ui (Base UI, default `nova` style, neutral theme) in `client/src/components/ui`. Use these components and theme tokens (`bg-background`, `text-muted-foreground`) rather than raw colors. Add more from `client/` with `bunx --bun shadcn@latest add <name>`. `@/` maps to `client/src`.
+- Loading states: shadcn `Skeleton` shaped like the content, not spinners or "Loading..." text (see the table rows in `UsersPage.tsx` and `client/src/components/AppSkeleton.tsx`). Give the placeholder `role="status"` and an `aria-label` so screen readers and tests can find it.
 - Forms: react-hook-form + Zod (`zodResolver`) with shadcn `Field` / `FieldLabel` / `Input` / `FieldError`; request-level errors go in a destructive `Alert`. Copy the pattern in `client/src/pages/LoginPage.tsx`.
 - Data fetching: always use **axios** for HTTP calls and **TanStack Query** (`@tanstack/react-query`) for server state. Don't use `fetch`, and don't load data in `useEffect` + `useState`.
   - Call our API through the shared axios instance `api` in `client/src/lib/api.ts` (base URL `/api`, so write `api.get("/users")`). Don't call `axios.get` directly or create other instances.
@@ -28,6 +31,7 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 - `bun run dev`: start client (http://localhost:5180) and server (http://localhost:3000)
 - `bun run typecheck` / `bun run build`
 - `bun run --filter server db:generate | db:migrate | db:studio | db:seed` (seed creates the admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`)
+- `bun run test`: client component tests (Vitest + React Testing Library + happy-dom). Name them `*.test.tsx` next to the component (e.g. `client/src/pages/UsersPage.test.tsx`). Render with `renderWithQueryClient` from `client/src/test/render.tsx` and mock HTTP with `vi.spyOn(api, "get")`. While writing tests: `bun run --filter client test:watch` re-runs on change; `bun run --filter client test:ui` opens the Vitest UI in the browser.
 - `bun run test:e2e` / `bun run test:e2e:ui`: Playwright tests in `e2e/` (config in `playwright.config.ts`). It starts its own client (5190) and server (3100) using `server/.env.test`, and empties and re-seeds the separate `helpdesk_test` database before every run.
 
 ## Project-specific gotchas
@@ -41,6 +45,8 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 - Express 5 forwards errors from async handlers to the error middleware automatically.
 - Better Auth rate limiting is on only when `NODE_ENV=production` (set by the server's `start` script; a host using another start command must set it). It covers `/api/auth/*` only, not our own routes. At deployment, check that the host sends the client IP in `x-forwarded-for` or set `advanced.ipAddress` in `auth.ts`; otherwise all users share one limit (3 sign-ins per 10 seconds).
 - Playwright: `server/.env.test` is git-ignored; create it from `server/.env.test.example`. `server/src/reset-test-db.ts` deletes data and only accepts databases ending in `_test`; keep that check. Keep `reuseExistingServer: false` (a running server may use the dev database), `workers: 1` (tests share one database) and `NODE_ENV: "development"` for the test server (`test` turns off Better Auth's origin checks).
+- Vitest runs with `bun --bun` (Node 20.18 is too old) and uses happy-dom, not jsdom: jsdom 31 crashes under Bun (`undiciInterceptors.decompress is not a function`). Vitest globals are off, so import `describe`/`it`/`expect`/`vi` from `vitest`; `client/src/test/setup.ts` registers Testing Library's cleanup.
+- Vite 8 allows one dev server per project: `bun run test:e2e` fails to start its client ("Found another Vite dev process") while `bun run dev` is running. Stop the dev server first.
 - `API_URL` overrides the Vite proxy target (default `http://localhost:3000`); only Playwright sets it.
 
 ## Decisions so far
