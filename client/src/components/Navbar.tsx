@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { NavLink, useNavigate } from "react-router";
+import { Link, NavLink, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { authClient } from "../lib/auth-client";
 import { Role } from "../lib/role";
@@ -29,7 +29,9 @@ export function Navbar() {
     <header className="border-b bg-background">
       <nav className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3">
         <div className="flex items-center gap-6">
-          <span className="text-lg font-semibold">Ticket Man</span>
+          <Link to="/" className="text-lg font-semibold hover:text-foreground/80">
+            Ticket Man
+          </Link>
           {user?.role === Role.Admin && (
             <NavLink
               to="/users"

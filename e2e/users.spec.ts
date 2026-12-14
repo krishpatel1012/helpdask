@@ -68,6 +68,17 @@ test.describe("users page", () => {
     await expect(page.getByRole("alert")).toContainText("Could not load the users");
   });
 
+  test("clicking the app name in the navbar goes to the home page", async ({ page, context }) => {
+    await signInByApi(context.request, admin);
+    await page.goto("/users");
+    await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+
+    await page.getByRole("navigation").getByRole("link", { name: "Ticket Man" }).click();
+
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("heading", { level: 1, name: /^Welcome, / })).toBeVisible();
+  });
+
   test("agent sees no Users link in the navbar", async ({ page, context, agent }) => {
     await signInByApi(context.request, agent);
     await page.goto("/");
