@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
-import { CircleAlert, CircleCheck, LoaderCircle, type LucideIcon } from "lucide-react";
+import { CircleAlert, CircleCheck, type LucideIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 
@@ -13,7 +14,6 @@ type HealthResponse = {
 };
 
 type HealthState =
-  | { kind: "loading" }
   | { kind: "ok" }
   | { kind: "database-down" }
   | { kind: "server-down" };
@@ -22,11 +22,6 @@ const MESSAGES: Record<
   HealthState["kind"],
   { text: string; icon: LucideIcon; variant: "default" | "destructive" }
 > = {
-  loading: {
-    text: "Checking the system...",
-    icon: LoaderCircle,
-    variant: "default",
-  },
   ok: {
     text: "All systems are working. The server and database are connected.",
     icon: CircleCheck,
@@ -69,10 +64,8 @@ export function HomePage() {
     queryKey: ["health"],
     queryFn: ({ signal }) => fetchHealth(signal),
   });
-  // Show "Checking..." during every check, including "Check again" and refetches.
-  const health: HealthState = isFetching || !data ? { kind: "loading" } : data;
-
-  const { text, icon: Icon, variant } = MESSAGES[health.kind];
+  // Show the skeleton during every check, including "Check again" and refetches.
+  const message = isFetching || !data ? null : MESSAGES[data.kind];
 
   return (
     <div className="max-w-xl">
@@ -80,15 +73,19 @@ export function HomePage() {
 
       <section className="mt-6">
         <h2 className="text-sm font-medium text-muted-foreground">System status</h2>
-        <Alert role="status" variant={variant} className="mt-2">
-          <Icon className={health.kind === "loading" ? "animate-spin" : undefined} />
-          <AlertDescription>{text}</AlertDescription>
-        </Alert>
+        {message ? (
+          <Alert role="status" variant={message.variant} className="mt-2">
+            <message.icon />
+            <AlertDescription>{message.text}</AlertDescription>
+          </Alert>
+        ) : (
+          <Skeleton role="status" aria-label="Checking the system" className="mt-2 h-12 w-full" />
+        )}
 
         <div className="mt-3 flex items-center gap-4">
           <Button
             onClick={() => refetch()}
-            disabled={health.kind === "loading"}
+            disabled={isFetching}
           >
             Check again
           </Button>

@@ -20,7 +20,7 @@ test.describe("logged out", () => {
     });
     await page.goto("/users");
 
-    await expect(page.getByText("Loading...")).toBeVisible();
+    await expect(page.getByRole("status", { name: "Loading" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Users" })).toBeHidden();
     await expect(page.getByRole("navigation")).toBeHidden();
     release();
