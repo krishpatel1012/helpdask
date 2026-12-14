@@ -10,7 +10,8 @@
     "db:generate": "bun --bun prisma generate",
     "db:migrate": "bun --bun prisma migrate dev",
     "db:studio": "bun --bun prisma studio",
-    "db:seed": "bun src/seed.ts"
+    "db:seed": "bun src/seed.ts",
+    "email:simulate": "bun src/scripts/simulate-inbound-email.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

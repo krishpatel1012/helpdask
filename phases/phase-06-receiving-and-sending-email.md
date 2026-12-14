@@ -3,8 +3,8 @@ Why after Phase 5: email is an outside service with accounts, webhooks and decis
 
 - [ ] Choose the email service (Postmark, SendGrid or Mailgun)
 - [ ] Set up the support address and inbound webhook
-- [ ] Webhook API route: check that the request comes from the email service
-- [ ] Create a ticket from each new email
+- [x] Webhook API route: check that the request comes from the email service (shared secret; provider adapter still to add)
+- [x] Create a ticket from each new email
 - [ ] Add follow-up emails to the existing ticket (match by email headers or a ticket ID in the subject)
 - [ ] Ignore auto-replies, such as out-of-office messages
 - [ ] Reply box on the ticket detail page that sends the reply by email

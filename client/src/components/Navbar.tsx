@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "../lib/auth-client";
 import { Role } from "../lib/role";
 
+const NAV_LINK =
+  "text-sm text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground";
+
 export function Navbar() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
@@ -32,10 +35,16 @@ export function Navbar() {
           <Link to="/" className="text-lg font-semibold hover:text-foreground/80">
             Ticket Man
           </Link>
+          <NavLink
+            to="/tickets"
+            className={NAV_LINK}
+          >
+            Tickets
+          </NavLink>
           {user?.role === Role.Admin && (
             <NavLink
               to="/users"
-              className="text-sm text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+              className={NAV_LINK}
             >
               Users
             </NavLink>

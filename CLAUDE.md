@@ -30,6 +30,7 @@ Do this even for well-known libraries. Versions here are newer than most trainin
   - Writes (create, update, delete): `useMutation`, then `queryClient.invalidateQueries({ queryKey: [...] })` to refresh the affected lists.
   - Use the query's `isPending` / `isError` for loading and error UI (skeletons, destructive `Alert`).
   - The `QueryClient` and its defaults (retry once, never on 4xx) are in `client/src/lib/query-client.ts`; sign-out clears its cache. Better Auth calls (`authClient`) are the exception: they keep using the auth client.
+- Inbound email: `POST /api/webhooks/inbound-email` (`server/src/modules/inbound-email/`) turns each email into a new Open `Ticket`. No email service is chosen yet, so it takes our own JSON format: `{ from: { email, name? }, subject?, text?, html? }`. When a service is chosen, add an adapter that maps its webhook payload to this format. The caller must send `INBOUND_EMAIL_SECRET` in the `x-webhook-secret` header (the server won't start without it); it is mounted before `express.json()` with its own 2 MB JSON parser. No sessions: never add `requireAuth` to it. Try it locally with `bun run --filter server email:simulate -- --from a@b.com --subject "..." --text "..."` (needs `bun run dev`).
 - AI: Claude API via `@anthropic-ai/sdk`. Background jobs: pg-boss.
 
 ## Commands (run from the project root)

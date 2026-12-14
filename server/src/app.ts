@@ -2,7 +2,9 @@ import express, { type ErrorRequestHandler } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
 import { healthRouter } from "./routes/health";
+import { inboundEmailRouter } from "./modules/inbound-email";
 import { meRouter } from "./routes/me";
+import { ticketsRouter } from "./modules/tickets";
 import { usersRouter } from "./modules/users";
 
 export const app = express();
@@ -10,11 +12,16 @@ export const app = express();
 // Better Auth must be mounted BEFORE express.json(): it reads the raw body itself.
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
+// Called by the email service, not the browser. Checks its secret and parses
+// JSON itself (bigger size limit), so it is also mounted before express.json().
+app.use("/api/webhooks/inbound-email", inboundEmailRouter);
+
 app.use(express.json());
 
 app.use("/api/health", healthRouter);
 app.use("/api/me", meRouter);
 app.use("/api/users", usersRouter);
+app.use("/api/tickets", ticketsRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found" });
@@ -22,6 +29,15 @@ app.use("/api", (_req, res) => {
 
 // Express 5 passes errors from async handlers here automatically.
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  // Errors from express.json(): the client sent a bad body, not a server fault.
+  if (err.type === "entity.parse.failed") {
+    res.status(400).json({ error: "Invalid JSON" });
+    return;
+  }
+  if (err.type === "entity.too.large") {
+    res.status(413).json({ error: "Request body too large" });
+    return;
+  }
   console.error(err);
   res.status(err.status ?? 500).json({ error: "Internal server error" });
 };
