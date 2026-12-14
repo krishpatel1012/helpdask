@@ -23,10 +23,17 @@ export class EmailTakenError extends Error {
   }
 }
 
-// Thrown by updateUser when no user has the id.
+// Thrown by updateUser / deleteUser when no user has the id, or the user is deleted.
 export class UserNotFoundError extends Error {
   constructor() {
     super("User not found.");
+  }
+}
+
+// Thrown by deleteUser for admin accounts (this also stops admins deleting themselves).
+export class CannotDeleteAdminError extends Error {
+  constructor() {
+    super("Admins can't be deleted.");
   }
 }
 
@@ -34,9 +41,13 @@ function isEmailTakenError(error: unknown) {
   return isAPIError(error) && String(error.body?.code ?? "").startsWith("USER_ALREADY_EXISTS");
 }
 
-// All admins and agents, oldest first.
+// All admins and agents that are not deleted, oldest first.
 export function listUsers() {
-  return prisma.user.findMany({ select: userSelect, orderBy: { createdAt: "asc" } });
+  return prisma.user.findMany({
+    where: { deletedAt: null },
+    select: userSelect,
+    orderBy: { createdAt: "asc" },
+  });
 }
 
 // Creates an agent. `headers` are the admin's request headers: Better Auth checks
@@ -72,9 +83,8 @@ export async function updateUser(
   currentUserId: string,
   headers: IncomingHttpHeaders,
 ) {
-  if (!(await prisma.user.findUnique({ where: { id }, select: { id: true } }))) {
-    throw new UserNotFoundError();
-  }
+  const existing = await prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
+  if (!existing || existing.deletedAt) throw new UserNotFoundError();
 
   const owner = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (owner && owner.id !== id) throw new EmailTakenError();
@@ -102,4 +112,20 @@ export async function updateUser(
   }
 
   return prisma.user.findUniqueOrThrow({ where: { id }, select: userSelect });
+}
+
+// Soft delete: marks the user as deleted and ends all their sessions. The row (and
+// its email) stays in the database. Admins can't be deleted.
+export async function deleteUser(id: string) {
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { role: true, deletedAt: true },
+  });
+  if (!user || user.deletedAt) throw new UserNotFoundError();
+  if (user.role === Role.Admin) throw new CannotDeleteAdminError();
+
+  await prisma.$transaction([
+    prisma.user.update({ where: { id }, data: { deletedAt: new Date() } }),
+    prisma.session.deleteMany({ where: { userId: id } }),
+  ]);
 }

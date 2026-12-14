@@ -58,4 +58,5 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 ## Decisions so far
 - Ticket statuses: Open, Resolved, Closed. Categories: General question, Technical question, Refund request.
 - The system is deployed with one admin (seed script); the admin creates agents. Students don't log in.
+- Users are soft-deleted: `DELETE /api/users/:id` sets `user.deletedAt` and removes their sessions; the row and its email stay. Every user query must filter `deletedAt: null` (or treat a deleted user as not found). The `databaseHooks.session.create.before` hook in `server/src/lib/auth.ts` stops deleted users from signing in. Admins can't be deleted.
 - Version 1: AI only suggests replies; auto-send (Phase 9) needs a team decision.

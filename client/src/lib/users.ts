@@ -69,3 +69,9 @@ export async function updateUser(id: string, { password, ...values }: UpdateUser
   const { data } = await api.patch<{ user: User }>(`/users/${id}`, body);
   return data.user;
 }
+
+// DELETE /api/users/:id: soft-deletes the user (they can no longer sign in).
+// Rejects with status 400 for admins, who can't be deleted.
+export async function deleteUser(id: string) {
+  await api.delete(`/users/${id}`);
+}

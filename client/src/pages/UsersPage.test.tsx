@@ -271,4 +271,58 @@ describe("UsersPage", () => {
       expect(rowWith(agent.email).getByText(renamed.name)).toBeInTheDocument();
     });
   });
+
+  describe("deleting a user", () => {
+    it("shows a Delete button for agents but not for admins", async () => {
+      mockUsers([admin, agent, disabledAgent]);
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(admin.email);
+
+      expect(
+        rowWith(admin.email).queryByRole("button", { name: `Delete ${admin.name}` }),
+      ).not.toBeInTheDocument();
+      expect(
+        rowWith(agent.email).getByRole("button", { name: `Delete ${agent.name}` }),
+      ).toBeInTheDocument();
+      expect(
+        rowWith(disabledAgent.email).getByRole("button", { name: `Delete ${disabledAgent.name}` }),
+      ).toBeInTheDocument();
+    });
+
+    it("removes the row after the deletion is confirmed", async () => {
+      const get = vi
+        .spyOn(api, "get")
+        .mockResolvedValueOnce({ data: { users: [admin, agent] } } as AxiosResponse)
+        .mockResolvedValue({ data: { users: [admin] } } as AxiosResponse);
+      const del = vi.spyOn(api, "delete").mockResolvedValue({ status: 204 } as AxiosResponse);
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(agent.email);
+
+      fireEvent.click(screen.getByRole("button", { name: `Delete ${agent.name}` }));
+      await screen.findByRole("alertdialog", { name: "Delete user?" });
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(del).toHaveBeenCalledWith(`/users/${agent.id}`);
+      // The list is fetched again after deleting.
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("cell", { name: agent.email })).not.toBeInTheDocument();
+      expect(screen.getByRole("cell", { name: admin.email })).toBeInTheDocument();
+    });
+
+    it("keeps the row when the deletion is cancelled", async () => {
+      mockUsers([admin, agent]);
+      const del = vi.spyOn(api, "delete");
+      renderWithQueryClient(<UsersPage />);
+      await screen.findByText(agent.email);
+
+      fireEvent.click(screen.getByRole("button", { name: `Delete ${agent.name}` }));
+      await screen.findByRole("alertdialog", { name: "Delete user?" });
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(del).not.toHaveBeenCalled();
+      expect(screen.getByRole("cell", { name: agent.email })).toBeInTheDocument();
+    });
+  });
 });

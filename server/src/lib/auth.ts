@@ -22,6 +22,26 @@ export const auth = betterAuth({
   trustedOrigins,
   // Off in development and Playwright tests, where repeated logins would hit the limit.
   rateLimit: { enabled: process.env.NODE_ENV === "production" },
+  user: {
+    additionalFields: {
+      // Soft delete (see schema.prisma). Set only by DELETE /api/users/:id.
+      deletedAt: { type: "date", required: false, input: false, returned: false },
+    },
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        // Deleted users can't get a session, so every sign-in route fails (401).
+        before: async (session) => {
+          const user = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { deletedAt: true },
+          });
+          if (user?.deletedAt) return false;
+        },
+      },
+    },
+  },
   plugins: [
     admin({
       ac,

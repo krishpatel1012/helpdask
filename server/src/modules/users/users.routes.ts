@@ -4,7 +4,9 @@ import { requireAuth } from "../../middleware/require-auth";
 import type { z } from "zod";
 import { createUserSchema, updateUserSchema, userIdParamsSchema } from "./users.schema";
 import {
+  CannotDeleteAdminError,
   createUser,
+  deleteUser,
   EmailTakenError,
   listUsers,
   updateUser,
@@ -62,6 +64,28 @@ usersRouter.patch("/:id", async (req, res) => {
       res.status(404).json({ error: error.message });
     } else if (error instanceof EmailTakenError) {
       res.status(409).json({ error: error.message });
+    } else {
+      throw error;
+    }
+  }
+});
+
+// DELETE /api/users/:id: soft-delete an agent and log them out. Admins can't be deleted.
+usersRouter.delete("/:id", async (req, res) => {
+  const params = userIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    res.status(404).json({ error: "User not found." });
+    return;
+  }
+
+  try {
+    await deleteUser(params.data.id);
+    res.status(204).end();
+  } catch (error) {
+    if (error instanceof UserNotFoundError) {
+      res.status(404).json({ error: error.message });
+    } else if (error instanceof CannotDeleteAdminError) {
+      res.status(400).json({ error: error.message });
     } else {
       throw error;
     }

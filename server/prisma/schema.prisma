@@ -27,6 +27,10 @@ model User {
   banReason  String?
   banExpires DateTime?
 
+  // Soft delete: set when an admin deletes the user. Deleted users can't sign in
+  // and are hidden from the app. Registered in auth.ts (user.additionalFields).
+  deletedAt DateTime?
+
   @@unique([email])
   @@map("user")
 }

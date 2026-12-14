@@ -237,6 +237,90 @@ test.describe("PATCH /api/users/:id", () => {
   });
 });
 
+test.describe("DELETE /api/users/:id", () => {
+  test("admin deletes an agent, who disappears from the list", async ({ adminApi, agent }) => {
+    const response = await adminApi.delete(`/api/users/${agent.id}`);
+
+    expect(response.status()).toBe(204);
+    const { users } = await (await adminApi.get("/api/users")).json();
+    expect(users).not.toContainEqual(expect.objectContaining({ id: agent.id }));
+  });
+
+  test("a deleted user cannot sign in", async ({ adminApi, agent, newApi }) => {
+    await adminApi.delete(`/api/users/${agent.id}`);
+
+    const response = await (await newApi()).post("/api/auth/sign-in/email", {
+      data: { email: agent.email, password: agent.password },
+    });
+    expect(response.status()).toBe(401);
+  });
+
+  test("a deleted user is logged out at once", async ({ adminApi, agent, newApi }) => {
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+    expect((await agentApi.get("/api/me")).status()).toBe(200);
+
+    await adminApi.delete(`/api/users/${agent.id}`);
+
+    expect((await agentApi.get("/api/me")).status()).toBe(401);
+  });
+
+  test("an admin cannot be deleted", async ({ adminApi }) => {
+    const otherAdmin = await createUser(adminApi, { role: Role.Admin });
+    const response = await adminApi.delete(`/api/users/${otherAdmin.id}`);
+
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({ error: "Admins can't be deleted." });
+  });
+
+  test("admins cannot delete themselves", async ({ adminApi }) => {
+    const { user: me } = await (await adminApi.get("/api/me")).json();
+    const response = await adminApi.delete(`/api/users/${me.id}`);
+
+    expect(response.status()).toBe(400);
+    expect((await adminApi.get("/api/me")).status()).toBe(200);
+  });
+
+  test("an unknown or already deleted user gets 404", async ({ adminApi, agent }) => {
+    expect((await adminApi.delete("/api/users/no-such-user")).status()).toBe(404);
+
+    await adminApi.delete(`/api/users/${agent.id}`);
+    const again = await adminApi.delete(`/api/users/${agent.id}`);
+    expect(again.status()).toBe(404);
+    expect(await again.json()).toEqual({ error: "User not found." });
+  });
+
+  test("a deleted user cannot be edited", async ({ adminApi, agent }) => {
+    await adminApi.delete(`/api/users/${agent.id}`);
+
+    const response = await adminApi.patch(`/api/users/${agent.id}`, {
+      data: { name: "Back Again", email: agent.email },
+    });
+    expect(response.status()).toBe(404);
+  });
+
+  test("a deleted user's email stays taken", async ({ adminApi, agent }) => {
+    await adminApi.delete(`/api/users/${agent.id}`);
+
+    const response = await adminApi.post("/api/users", {
+      data: { name: "Same Email", email: agent.email, password: "Secret-password-1" },
+    });
+    expect(response.status()).toBe(409);
+  });
+
+  test("an agent gets 403", async ({ adminApi, newApi, agent }) => {
+    const other = await createUser(adminApi);
+    const api = await newApi();
+    await signInByApi(api, agent);
+
+    expect((await api.delete(`/api/users/${other.id}`)).status()).toBe(403);
+  });
+
+  test("a logged-out visitor gets 401", async ({ request, agent }) => {
+    expect((await request.delete(`/api/users/${agent.id}`)).status()).toBe(401);
+  });
+});
+
 test.describe("users page", () => {
   test("admin sees admins and agents in the table", async ({ page, context, adminApi }) => {
     const agent = await createUser(adminApi);
@@ -324,6 +408,48 @@ test.describe("users page", () => {
     await expect(row).toContainText("Renamed In UI");
     // The password was left empty, so it still works.
     await signInByApi(await newApi(), user);
+  });
+
+  test("admin deletes an agent after confirming", async ({ page, context, adminApi }) => {
+    const user = await createUser(adminApi);
+    await signInByApi(context.request, admin);
+    await page.goto("/users");
+    const table = page.getByRole("table", { name: "Users" });
+    await expect(table).toContainText(user.email);
+
+    await page.getByRole("button", { name: `Delete ${user.name}` }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Delete user?" });
+    await expect(dialog).toContainText(user.email);
+    await dialog.getByRole("button", { name: "Delete" }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(table).not.toContainText(user.email);
+  });
+
+  test("cancelling the delete dialog keeps the user", async ({ page, context, adminApi }) => {
+    const user = await createUser(adminApi);
+    await signInByApi(context.request, admin);
+    await page.goto("/users");
+
+    await page.getByRole("button", { name: `Delete ${user.name}` }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Delete user?" });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole("table", { name: "Users" })).toContainText(user.email);
+  });
+
+  test("admin rows have no Delete button", async ({ page, context }) => {
+    await signInByApi(context.request, admin);
+    await page.goto("/users");
+
+    const adminRow = page
+      .getByRole("table", { name: "Users" })
+      .getByRole("row")
+      .filter({ hasText: admin.email });
+    await expect(adminRow.getByRole("button", { name: /^Edit / })).toBeVisible();
+    await expect(adminRow.getByRole("button", { name: /^Delete / })).toHaveCount(0);
   });
 
   test("agent sees no Users link in the navbar", async ({ page, context, agent }) => {
