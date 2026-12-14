@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { authClient } from "../lib/auth-client";
 import { Role } from "../lib/role";
+import { ThemeToggle } from "./ThemeToggle";
 
 const NAV_LINK =
   "text-sm text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground";
@@ -50,14 +51,17 @@ export function Navbar() {
             </NavLink>
           )}
         </div>
-        {user && (
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">{user.name || user.email}</span>
-            <Button variant="outline" onClick={handleSignOut} disabled={signingOut}>
-              {signingOut ? "Signing out..." : "Sign out"}
-            </Button>
-          </div>
-        )}
+        <div className="flex items-center gap-4">
+          <ThemeToggle />
+          {user && (
+            <>
+              <span className="text-sm text-muted-foreground">{user.name || user.email}</span>
+              <Button variant="outline" onClick={handleSignOut} disabled={signingOut}>
+                {signingOut ? "Signing out..." : "Sign out"}
+              </Button>
+            </>
+          )}
+        </div>
       </nav>
     </header>
   );
