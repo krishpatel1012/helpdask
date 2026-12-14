@@ -34,6 +34,7 @@ export async function createTicket(request: APIRequestContext, changes: object =
     studentEmail: string;
     studentName: string | null;
     status: string;
+    category: string | null;
     createdAt: string;
   };
 }

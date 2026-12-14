@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
-import { type Ticket, TicketStatus } from "../lib/tickets";
+import { type Ticket, TicketCategory, TicketStatus } from "../lib/tickets";
 import { renderWithQueryClient } from "../test/render";
 import { TicketsPage } from "./TicketsPage";
 
@@ -12,6 +12,7 @@ const newest: Ticket = {
   studentEmail: "riya@example.com",
   studentName: "Riya Shah",
   status: TicketStatus.Open,
+  category: TicketCategory.RefundRequest,
   createdAt: "2026-12-14T11:30:00.000Z",
 };
 const middle: Ticket = {
@@ -20,6 +21,7 @@ const middle: Ticket = {
   studentEmail: "sam@example.com",
   studentName: null,
   status: TicketStatus.Resolved,
+  category: TicketCategory.TechnicalQuestion,
   createdAt: "2026-12-14T10:00:00.000Z",
 };
 const oldest: Ticket = {
@@ -28,6 +30,7 @@ const oldest: Ticket = {
   studentEmail: "lee@example.com",
   studentName: "Lee Park",
   status: TicketStatus.Closed,
+  category: null,
   createdAt: "2026-12-13T09:15:00.000Z",
 };
 
@@ -84,10 +87,10 @@ describe("TicketsPage", () => {
     const table = await screen.findByRole("table", { name: "Tickets" });
     await within(table).findByText(newest.subject);
     expect(table).toHaveAttribute("aria-busy", "false");
-    expect(screen.getByText("Support emails. Click a column heading to sort.")).toBeInTheDocument();
+    expect(screen.getByText("Support emails. Filter them below, or click a column heading to sort.")).toBeInTheDocument();
 
     const headers = within(table).getAllByRole("columnheader").map((th) => th.textContent);
-    expect(headers).toEqual(["#", "Subject", "Student", "Status", "Received"]);
+    expect(headers).toEqual(["#", "Subject", "Sender", "Category", "Status", "Received"]);
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(4);
     expect(rows[1]).toHaveTextContent(newest.subject);
@@ -125,6 +128,16 @@ describe("TicketsPage", () => {
     expect(rowWith(newest.subject).getByText("Open")).toBeInTheDocument();
     expect(rowWith(middle.subject).getByText("Resolved")).toBeInTheDocument();
     expect(rowWith(oldest.subject).getByText("Closed")).toBeInTheDocument();
+  });
+
+  it("shows each category, or Uncategorized when there is none", async () => {
+    mockTickets([newest, middle, oldest]);
+    renderTicketsPage();
+    await screen.findByText(newest.subject);
+
+    expect(rowWith(newest.subject).getByText("Refund request")).toBeInTheDocument();
+    expect(rowWith(middle.subject).getByText("Technical question")).toBeInTheDocument();
+    expect(rowWith(oldest.subject).getByText("Uncategorized")).toBeInTheDocument();
   });
 
   it("shows a message instead of the table when there are no tickets", async () => {
@@ -185,15 +198,23 @@ describe("TicketsPage", () => {
       expect(header("Subject")).toHaveAttribute("aria-sort", "descending");
     });
 
-    it("sorts the Student column by email and # newest first", async () => {
+    it("sorts Sender by email, Category A to Z and # newest first", async () => {
       const get = mockTickets([newest]);
       renderTicketsPage();
       await screen.findByText(newest.subject);
 
-      fireEvent.click(within(header("Student")).getByRole("button"));
+      fireEvent.click(within(header("Sender")).getByRole("button"));
       await waitFor(() =>
         expect(get).toHaveBeenLastCalledWith("/tickets", {
           params: { sortBy: "studentEmail", sortOrder: "asc" },
+          signal: expect.any(AbortSignal),
+        }),
+      );
+
+      fireEvent.click(within(header("Category")).getByRole("button"));
+      await waitFor(() =>
+        expect(get).toHaveBeenLastCalledWith("/tickets", {
+          params: { sortBy: "category", sortOrder: "asc" },
           signal: expect.any(AbortSignal),
         }),
       );
@@ -240,6 +261,152 @@ describe("TicketsPage", () => {
         params: DEFAULT_PARAMS,
         signal: expect.any(AbortSignal),
       });
+    });
+  });
+
+  describe("filters", () => {
+    function subjectFilter() {
+      return screen.getByRole("searchbox", { name: "Filter by subject" });
+    }
+    function senderFilter() {
+      return screen.getByRole("searchbox", { name: "Filter by sender" });
+    }
+    function statusFilter() {
+      return screen.getByRole("combobox", { name: "Filter by status" });
+    }
+    function categoryFilter() {
+      return screen.getByRole("combobox", { name: "Filter by category" });
+    }
+    // Opens a select filter and picks `option`. Base UI only accepts a mouse click on an
+    // option that the pointer pressed first.
+    async function choose(select: HTMLElement, option: string) {
+      fireEvent.click(select);
+      const item = await screen.findByRole("option", { name: option });
+      fireEvent.pointerDown(item, { pointerType: "mouse" });
+      fireEvent.click(item);
+    }
+    function calledWith(params: object) {
+      return ["/tickets", { params: { ...DEFAULT_PARAMS, ...params }, signal: expect.any(AbortSignal) }];
+    }
+
+    it("starts with no filters", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage();
+      await screen.findByText(newest.subject);
+
+      expect(subjectFilter()).toHaveValue("");
+      expect(senderFilter()).toHaveValue("");
+      expect(statusFilter()).toHaveTextContent("All statuses");
+      expect(categoryFilter()).toHaveTextContent("All categories");
+      expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+      expect(get).toHaveBeenCalledWith(...calledWith({}));
+    });
+
+    it("asks the server for tickets whose subject contains the typed text, once typing pauses", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage();
+      await screen.findByText(newest.subject);
+
+      fireEvent.change(subjectFilter(), { target: { value: "ref" } });
+      fireEvent.change(subjectFilter(), { target: { value: "refund " } });
+
+      await waitFor(() => expect(get).toHaveBeenLastCalledWith(...calledWith({ subject: "refund" })));
+      // One request for the page, one for the finished search; none for "ref".
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks the server for tickets from a sender, keeping the sort", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage("/tickets?sortBy=subject&sortOrder=asc");
+      await screen.findByText(newest.subject);
+
+      fireEvent.change(senderFilter(), { target: { value: "riya" } });
+
+      await waitFor(() =>
+        expect(get).toHaveBeenLastCalledWith("/tickets", {
+          params: { sender: "riya", sortBy: "subject", sortOrder: "asc" },
+          signal: expect.any(AbortSignal),
+        }),
+      );
+    });
+
+    it("asks the server for one status", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage();
+      await screen.findByText(newest.subject);
+
+      await choose(statusFilter(), "Resolved");
+
+      await waitFor(() => expect(get).toHaveBeenLastCalledWith(...calledWith({ status: "Resolved" })));
+      expect(statusFilter()).toHaveTextContent("Resolved");
+    });
+
+    it("asks the server for one category", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage();
+      await screen.findByText(newest.subject);
+
+      await choose(categoryFilter(), "Refund request");
+      await waitFor(() =>
+        expect(get).toHaveBeenLastCalledWith(...calledWith({ category: "RefundRequest" })),
+      );
+      expect(categoryFilter()).toHaveTextContent("Refund request");
+
+      await choose(categoryFilter(), "All categories");
+      await waitFor(() => expect(get).toHaveBeenLastCalledWith(...calledWith({})));
+    });
+
+    it("combines the filters from the URL and fills in the inputs", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage(
+        "/tickets?subject=refund&sender=riya&category=TechnicalQuestion&status=Open",
+      );
+      await screen.findByText(newest.subject);
+
+      expect(get).toHaveBeenCalledWith(
+        ...calledWith({
+          subject: "refund",
+          sender: "riya",
+          category: "TechnicalQuestion",
+          status: "Open",
+        }),
+      );
+      expect(categoryFilter()).toHaveTextContent("Technical question");
+      expect(subjectFilter()).toHaveValue("refund");
+      expect(senderFilter()).toHaveValue("riya");
+      expect(statusFilter()).toHaveTextContent("Open");
+    });
+
+    it("clears every filter at once", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage("/tickets?subject=refund&sender=riya&category=RefundRequest&status=Open");
+      await screen.findByText(newest.subject);
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+
+      await waitFor(() => expect(get).toHaveBeenLastCalledWith(...calledWith({})));
+      expect(subjectFilter()).toHaveValue("");
+      expect(senderFilter()).toHaveValue("");
+      expect(statusFilter()).toHaveTextContent("All statuses");
+      expect(categoryFilter()).toHaveTextContent("All categories");
+      expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+    });
+
+    it("ignores invalid filters in the URL", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage(`/tickets?status=Deleted&category=none&subject=${"x".repeat(201)}&sender=%20%20`);
+      await screen.findByText(newest.subject);
+
+      expect(get).toHaveBeenCalledWith(...calledWith({}));
+    });
+
+    it("says when no tickets match, and keeps the filters", async () => {
+      mockTickets([]);
+      renderTicketsPage("/tickets?subject=nothing");
+
+      expect(await screen.findByText("No tickets match these filters.")).toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      expect(subjectFilter()).toHaveValue("nothing");
     });
   });
 });

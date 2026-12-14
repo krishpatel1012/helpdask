@@ -91,19 +91,30 @@ enum TicketStatus {
   Closed
 }
 
+// Keep in sync with TicketCategory in client/src/lib/tickets.ts (which has the display labels).
+// Declaration order is the sort order.
+enum TicketCategory {
+  GeneralQuestion
+  TechnicalQuestion
+  RefundRequest
+}
+
 // One ticket per support email (POST /api/webhooks/inbound-email).
-// Category, summary and suggested reply are added later with the AI work.
+// Summary and suggested reply are added later with the AI work.
 model Ticket {
-  id           Int          @id @default(autoincrement())
+  id           Int             @id @default(autoincrement())
   subject      String
   body         String
   studentEmail String
   studentName  String?
-  status       TicketStatus @default(Open)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  status       TicketStatus    @default(Open)
+  // Null until the AI (Phase 8) or an agent sets it.
+  category     TicketCategory?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 
   @@index([status])
+  @@index([category])
   @@index([createdAt])
   @@map("ticket")
 }

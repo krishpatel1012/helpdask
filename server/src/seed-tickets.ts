@@ -1,8 +1,8 @@
-// Adds 100 realistic sample support tickets to the dev database, to try out sorting
+// Adds 100 realistic sample support tickets (with categories, a few still uncategorized) to the dev database, to try out sorting
 // (and later filtering) on the Tickets page. The data is the same on every run.
 // Safe to re-run: does nothing if the sample tickets are already there.
 // Run: bun run --filter server db:seed:tickets          (add -- --reset to recreate them)
-import { TicketStatus } from "./generated/prisma/enums";
+import { TicketCategory, TicketStatus } from "./generated/prisma/enums";
 import { prisma } from "./lib/db";
 
 const COUNT = 100;
@@ -56,51 +56,188 @@ const STUDENTS: { name: string | null; email: string }[] = [
   { name: "Kabir Joshi", email: "kabir.joshi@example.com" },
 ];
 
+type SampleEmail = { subject: string; body: string; category: TicketCategory };
+const general = (subject: string, body: string): SampleEmail => ({
+  subject,
+  body,
+  category: TicketCategory.GeneralQuestion,
+});
+const technical = (subject: string, body: string): SampleEmail => ({
+  subject,
+  body,
+  category: TicketCategory.TechnicalQuestion,
+});
+const refund = (subject: string, body: string): SampleEmail => ({
+  subject,
+  body,
+  category: TicketCategory.RefundRequest,
+});
+
 // Real-life support emails: general questions, technical problems and refund requests.
-const EMAILS: { subject: string; body: string }[] = [
+const EMAILS: SampleEmail[] = [
   // General questions
-  { subject: "When does the next cohort start?", body: "Hi, I'd like to join the Full-Stack Web Development course. When does the next cohort start, and is there a deadline to sign up?" },
-  { subject: "Do I get a certificate after finishing?", body: "Hello, will I receive a certificate when I complete the Data Science course? Can I add it to LinkedIn?" },
-  { subject: "Can I change my enrolled course?", body: "I enrolled in UI/UX Design but I think the Frontend course fits me better. Can I switch without paying again?" },
-  { subject: "Is there a student discount?", body: "I'm a university student. Do you offer any student discount or payment plan for the bootcamp?" },
-  { subject: "How long do I have access to the course?", body: "If I buy the course today, how long will I have access to the videos and exercises?" },
-  { subject: "Where is my certificate?", body: "I finished all modules of the Python Basics course last week, but I can't find my certificate anywhere on my dashboard." },
-  { subject: "Name on certificate is wrong", body: "My certificate says 'Prya Nair' instead of 'Priya Nair'. Could you please correct it and send a new one?" },
-  { subject: "Can I pause my subscription?", body: "I'm travelling for a month. Is it possible to pause my monthly subscription instead of cancelling?" },
-  { subject: "Do you offer invoices for my employer?", body: "My company will reimburse the course. Can you send an invoice with our company name and VAT number?" },
-  { subject: "Are the live sessions recorded?", body: "I'm in a different time zone and can't attend the live Q&A. Are the sessions recorded so I can watch later?" },
-  { subject: "Question about prerequisites", body: "Do I need to know JavaScript before starting the React course, or does it cover the basics?" },
-  { subject: "How do I contact my mentor?", body: "The course page says I have a mentor, but I don't see how to message them. Where can I find that?" },
-  { subject: "Can I download the videos?", body: "I have a slow internet connection at home. Is there a way to download lessons to watch offline?" },
-  { subject: "Group enrolment for my team", body: "We're a team of 8 developers and would like to enrol together. Do you have team pricing?" },
+  general(
+    "When does the next cohort start?",
+    "Hi, I'd like to join the Full-Stack Web Development course. When does the next cohort start, and is there a deadline to sign up?",
+  ),
+  general(
+    "Do I get a certificate after finishing?",
+    "Hello, will I receive a certificate when I complete the Data Science course? Can I add it to LinkedIn?",
+  ),
+  general(
+    "Can I change my enrolled course?",
+    "I enrolled in UI/UX Design but I think the Frontend course fits me better. Can I switch without paying again?",
+  ),
+  general(
+    "Is there a student discount?",
+    "I'm a university student. Do you offer any student discount or payment plan for the bootcamp?",
+  ),
+  general(
+    "How long do I have access to the course?",
+    "If I buy the course today, how long will I have access to the videos and exercises?",
+  ),
+  general(
+    "Where is my certificate?",
+    "I finished all modules of the Python Basics course last week, but I can't find my certificate anywhere on my dashboard.",
+  ),
+  general(
+    "Name on certificate is wrong",
+    "My certificate says 'Prya Nair' instead of 'Priya Nair'. Could you please correct it and send a new one?",
+  ),
+  general(
+    "Can I pause my subscription?",
+    "I'm travelling for a month. Is it possible to pause my monthly subscription instead of cancelling?",
+  ),
+  general(
+    "Do you offer invoices for my employer?",
+    "My company will reimburse the course. Can you send an invoice with our company name and VAT number?",
+  ),
+  general(
+    "Are the live sessions recorded?",
+    "I'm in a different time zone and can't attend the live Q&A. Are the sessions recorded so I can watch later?",
+  ),
+  general(
+    "Question about prerequisites",
+    "Do I need to know JavaScript before starting the React course, or does it cover the basics?",
+  ),
+  general(
+    "How do I contact my mentor?",
+    "The course page says I have a mentor, but I don't see how to message them. Where can I find that?",
+  ),
+  general(
+    "Can I download the videos?",
+    "I have a slow internet connection at home. Is there a way to download lessons to watch offline?",
+  ),
+  general(
+    "Group enrolment for my team",
+    "We're a team of 8 developers and would like to enrol together. Do you have team pricing?",
+  ),
   // Technical questions
-  { subject: "I can't log in to my account", body: "Since yesterday I get 'Invalid credentials' when I log in, even though I'm sure my password is right. I already tried resetting it." },
-  { subject: "Password reset email never arrives", body: "I've requested a password reset three times but no email arrives. I checked my spam folder too." },
-  { subject: "Video does not play", body: "The lesson videos in Module 3 show a black screen with a spinning wheel. Other modules work fine. I'm using Chrome on Windows." },
-  { subject: "Quiz submit button not working", body: "When I click 'Submit' on the Module 5 quiz nothing happens. I've tried twice and lost my answers both times." },
-  { subject: "Progress not saved", body: "I completed lessons 1 to 6 but my progress bar still shows 0%. I logged out and in again, no change." },
-  { subject: "Code editor keeps freezing", body: "The in-browser code editor freezes after a few minutes, and I have to reload the page. Is this a known issue?" },
-  { subject: "Error 500 when uploading my assignment", body: "I get 'Something went wrong (500)' when I upload my project zip (about 12 MB). Is there a size limit?" },
-  { subject: "Subtitles out of sync", body: "In the 'Intro to SQL' lesson the subtitles are about 5 seconds behind the audio. Makes it hard to follow." },
-  { subject: "App crashes on my iPhone", body: "The mobile app closes as soon as I open a lesson. iPhone 13, iOS 18. I reinstalled it but it still crashes." },
-  { subject: "Can't access course after payment", body: "I paid for the Data Analytics course an hour ago (I have the receipt) but it still says 'Buy now' on the course page." },
-  { subject: "Two-factor code not accepted", body: "My authenticator app codes are always rejected. I think my phone's time is correct. Now I'm locked out." },
-  { subject: "Exercise tests fail but my output is correct", body: "In exercise 4.2 my function returns exactly the expected output but the tests still fail. Could the checker be wrong?" },
-  { subject: "Dark mode text unreadable", body: "In dark mode, the code samples in the lessons are dark grey on black and almost impossible to read." },
-  { subject: "Can't change my email address", body: "I want to update my email from my old university address, but the settings page gives an error when I save." },
-  { subject: "Download link for resources is broken", body: "The 'Download starter files' link in the React project lesson leads to a 404 page." },
-  { subject: "Login loop with Google account", body: "When I sign in with Google it sends me back to the login page again and again." },
-  { subject: "Notifications not turning off", body: "I disabled email notifications in my settings but I still get a reminder email every day." },
+  technical(
+    "I can't log in to my account",
+    "Since yesterday I get 'Invalid credentials' when I log in, even though I'm sure my password is right. I already tried resetting it.",
+  ),
+  technical(
+    "Password reset email never arrives",
+    "I've requested a password reset three times but no email arrives. I checked my spam folder too.",
+  ),
+  technical(
+    "Video does not play",
+    "The lesson videos in Module 3 show a black screen with a spinning wheel. Other modules work fine. I'm using Chrome on Windows.",
+  ),
+  technical(
+    "Quiz submit button not working",
+    "When I click 'Submit' on the Module 5 quiz nothing happens. I've tried twice and lost my answers both times.",
+  ),
+  technical(
+    "Progress not saved",
+    "I completed lessons 1 to 6 but my progress bar still shows 0%. I logged out and in again, no change.",
+  ),
+  technical(
+    "Code editor keeps freezing",
+    "The in-browser code editor freezes after a few minutes, and I have to reload the page. Is this a known issue?",
+  ),
+  technical(
+    "Error 500 when uploading my assignment",
+    "I get 'Something went wrong (500)' when I upload my project zip (about 12 MB). Is there a size limit?",
+  ),
+  technical(
+    "Subtitles out of sync",
+    "In the 'Intro to SQL' lesson the subtitles are about 5 seconds behind the audio. Makes it hard to follow.",
+  ),
+  technical(
+    "App crashes on my iPhone",
+    "The mobile app closes as soon as I open a lesson. iPhone 13, iOS 18. I reinstalled it but it still crashes.",
+  ),
+  technical(
+    "Can't access course after payment",
+    "I paid for the Data Analytics course an hour ago (I have the receipt) but it still says 'Buy now' on the course page.",
+  ),
+  technical(
+    "Two-factor code not accepted",
+    "My authenticator app codes are always rejected. I think my phone's time is correct. Now I'm locked out.",
+  ),
+  technical(
+    "Exercise tests fail but my output is correct",
+    "In exercise 4.2 my function returns exactly the expected output but the tests still fail. Could the checker be wrong?",
+  ),
+  technical(
+    "Dark mode text unreadable",
+    "In dark mode, the code samples in the lessons are dark grey on black and almost impossible to read.",
+  ),
+  technical(
+    "Can't change my email address",
+    "I want to update my email from my old university address, but the settings page gives an error when I save.",
+  ),
+  technical(
+    "Download link for resources is broken",
+    "The 'Download starter files' link in the React project lesson leads to a 404 page.",
+  ),
+  technical(
+    "Login loop with Google account",
+    "When I sign in with Google it sends me back to the login page again and again.",
+  ),
+  technical(
+    "Notifications not turning off",
+    "I disabled email notifications in my settings but I still get a reminder email every day.",
+  ),
   // Refund requests
-  { subject: "Refund for my course", body: "I bought the Machine Learning course by mistake, I meant to buy the beginner one. I haven't started it. Can I get a refund?" },
-  { subject: "Charged twice for the same course", body: "My bank statement shows two charges of $49 for the Python course on the same day. Please refund the duplicate." },
-  { subject: "Request refund - course not as described", body: "The course description said it covers Docker and Kubernetes, but there's only one short video about Docker. I'd like a refund." },
-  { subject: "Cancel subscription and refund last month", body: "I forgot to cancel before the renewal date. I haven't used the platform this month. Could you refund the last payment?" },
-  { subject: "Refund request: technical issues", body: "I couldn't watch most of the videos due to the playback problem I reported two weeks ago. I'd like a refund." },
-  { subject: "Refund for unused bootcamp seat", body: "Due to a family emergency I can't attend the bootcamp starting next week. What are my refund options?" },
-  { subject: "Wrong currency charged", body: "I was charged in USD instead of EUR and my bank added a conversion fee. Can you refund the difference?" },
-  { subject: "Refund still not received", body: "You approved my refund 10 days ago but the money hasn't arrived on my card yet. Can you check the status?" },
-  { subject: "Accidental annual plan purchase", body: "I wanted the monthly plan but clicked annual. Can you refund it and switch me to monthly?" },
+  refund(
+    "Refund for my course",
+    "I bought the Machine Learning course by mistake, I meant to buy the beginner one. I haven't started it. Can I get a refund?",
+  ),
+  refund(
+    "Charged twice for the same course",
+    "My bank statement shows two charges of $49 for the Python course on the same day. Please refund the duplicate.",
+  ),
+  refund(
+    "Request refund - course not as described",
+    "The course description said it covers Docker and Kubernetes, but there's only one short video about Docker. I'd like a refund.",
+  ),
+  refund(
+    "Cancel subscription and refund last month",
+    "I forgot to cancel before the renewal date. I haven't used the platform this month. Could you refund the last payment?",
+  ),
+  refund(
+    "Refund request: technical issues",
+    "I couldn't watch most of the videos due to the playback problem I reported two weeks ago. I'd like a refund.",
+  ),
+  refund(
+    "Refund for unused bootcamp seat",
+    "Due to a family emergency I can't attend the bootcamp starting next week. What are my refund options?",
+  ),
+  refund(
+    "Wrong currency charged",
+    "I was charged in USD instead of EUR and my bank added a conversion fee. Can you refund the difference?",
+  ),
+  refund(
+    "Refund still not received",
+    "You approved my refund 10 days ago but the money hasn't arrived on my card yet. Can you check the status?",
+  ),
+  refund(
+    "Accidental annual plan purchase",
+    "I wanted the monthly plan but clicked annual. Can you refund it and switch me to monthly?",
+  ),
 ];
 
 // Small deterministic random generator (mulberry32), so every run creates the same data.
@@ -133,6 +270,8 @@ const tickets = Array.from({ length: COUNT }, (_, i) => {
     ageDays < 5
       ? roll < 0.85 ? TicketStatus.Open : TicketStatus.Resolved
       : roll < 0.25 ? TicketStatus.Open : roll < 0.75 ? TicketStatus.Resolved : TicketStatus.Closed;
+  // About one in ten has no category yet, like a ticket the AI hasn't classified.
+  const category = next() < 0.1 ? null : email.category;
   const updatedAt =
     status === TicketStatus.Open
       ? createdAt
@@ -143,6 +282,7 @@ const tickets = Array.from({ length: COUNT }, (_, i) => {
     studentEmail: student.email,
     studentName: student.name,
     status,
+    category,
     createdAt,
     updatedAt: updatedAt.getTime() > now ? new Date(now) : updatedAt,
   };

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  type ColumnFiltersState,
+  columnFilteringFeature,
   createColumnHelper,
   functionalUpdate,
   rowSortingFeature,
@@ -8,11 +10,19 @@ import {
   type Updater,
   useTable,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, CircleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CircleAlert, X } from "lucide-react";
 import { useSearchParams } from "react-router";
+import { DebouncedInput } from "@/components/DebouncedInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -24,10 +34,14 @@ import {
 } from "@/components/ui/table";
 import {
   DEFAULT_TICKET_SORT,
-  parseTicketSort,
+  parseTicketListParams,
+  TICKET_CATEGORY_LABELS,
+  TICKET_FILTER_PARAMS,
   type Ticket,
+  type TicketFilterParam,
+  type TicketListParams,
+  TicketCategory,
   TicketStatus,
-  type TicketSort,
   ticketsQuery,
 } from "../lib/tickets";
 
@@ -37,10 +51,26 @@ const STATUS_BADGE = {
   [TicketStatus.Closed]: "outline",
 } as const;
 
+// Options of the select filters; null is "no filter".
+type FilterOption = { label: string; value: string | null };
+
+const STATUS_OPTIONS: FilterOption[] = [
+  { label: "All statuses", value: null },
+  ...Object.values(TicketStatus).map((status) => ({ label: status, value: status })),
+];
+
+const CATEGORY_OPTIONS: FilterOption[] = [
+  { label: "All categories", value: null },
+  ...Object.values(TicketCategory).map((category) => ({
+    label: TICKET_CATEGORY_LABELS[category],
+    value: category,
+  })),
+];
+
 // Stable empty array, so the table does not rebuild its rows on every render while loading.
 const NO_TICKETS: Ticket[] = [];
 
-const features = tableFeatures({ rowSortingFeature });
+const features = tableFeatures({ rowSortingFeature, columnFilteringFeature });
 const columnHelper = createColumnHelper<typeof features, Ticket>();
 
 // Column ids are the API's sortBy values (see TICKET_SORT_FIELDS).
@@ -48,6 +78,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("id", {
     header: "#",
     sortDescFirst: true,
+    enableColumnFilter: false,
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
   }),
   columnHelper.accessor("subject", {
@@ -60,7 +91,7 @@ const columns = columnHelper.columns([
     ),
   }),
   columnHelper.accessor("studentEmail", {
-    header: "Student",
+    header: "Sender",
     sortDescFirst: false,
     cell: ({ row: { original: ticket } }) =>
       ticket.studentName ? (
@@ -72,6 +103,18 @@ const columns = columnHelper.columns([
         ticket.studentEmail
       ),
   }),
+  columnHelper.accessor("category", {
+    header: "Category",
+    sortDescFirst: false,
+    cell: (info) => {
+      const category = info.getValue();
+      return category ? (
+        <Badge variant="outline">{TICKET_CATEGORY_LABELS[category]}</Badge>
+      ) : (
+        <span className="text-muted-foreground">Uncategorized</span>
+      );
+    },
+  }),
   columnHelper.accessor("status", {
     header: "Status",
     sortDescFirst: false,
@@ -80,27 +123,44 @@ const columns = columnHelper.columns([
   columnHelper.accessor("createdAt", {
     header: "Received",
     sortDescFirst: true,
+    enableColumnFilter: false,
     cell: (info) => (
       <span className="text-muted-foreground">{new Date(info.getValue()).toLocaleString()}</span>
     ),
   }),
 ]);
 
-function toSortingState(sort: TicketSort): SortingState {
-  return [{ id: sort.sortBy, desc: sort.sortOrder === "desc" }];
+// Which URL / API param holds each filterable column's filter.
+const FILTER_PARAM_BY_COLUMN: Record<string, TicketFilterParam> = {
+  subject: "subject",
+  studentEmail: "sender",
+  category: "category",
+  status: "status",
+};
+
+function toSortingState(params: TicketListParams): SortingState {
+  return [{ id: params.sortBy, desc: params.sortOrder === "desc" }];
+}
+
+function toColumnFilters(params: TicketListParams): ColumnFiltersState {
+  return Object.entries(FILTER_PARAM_BY_COLUMN).flatMap(([id, param]) =>
+    params[param] ? [{ id, value: params[param] }] : [],
+  );
 }
 
 export function TicketsPage() {
-  // The sort lives in the URL (?sortBy=subject&sortOrder=asc), so reloading keeps it.
+  // Filters and sort live in the URL (?subject=refund&status=Open&sortBy=subject&sortOrder=asc),
+  // so reloading keeps them. The server does the filtering and sorting.
   const [searchParams, setSearchParams] = useSearchParams();
-  const sort = parseTicketSort(searchParams);
-  const sorting = toSortingState(sort);
-  const { data: tickets, isPending, isFetching, isError } = useQuery(ticketsQuery(sort));
+  const listParams = parseTicketListParams(searchParams);
+  const sorting = toSortingState(listParams);
+  const columnFilters = toColumnFilters(listParams);
+  const { data: tickets, isPending, isFetching, isError } = useQuery(ticketsQuery(listParams));
 
   function onSortingChange(updater: Updater<SortingState>) {
     const [next] = functionalUpdate(updater, sorting);
     const nextSort = next
-      ? parseTicketSort(
+      ? parseTicketListParams(
           new URLSearchParams({ sortBy: next.id, sortOrder: next.desc ? "desc" : "asc" }),
         )
       : DEFAULT_TICKET_SORT;
@@ -114,34 +174,101 @@ export function TicketsPage() {
     );
   }
 
-  // The server sorts the rows (manualSorting); the table only tracks which header is active.
+  function onColumnFiltersChange(updater: Updater<ColumnFiltersState>) {
+    const next = functionalUpdate(updater, columnFilters);
+    setSearchParams(
+      (params) => {
+        for (const param of TICKET_FILTER_PARAMS) params.delete(param);
+        for (const { id, value } of next) {
+          const param = FILTER_PARAM_BY_COLUMN[id];
+          const text = typeof value === "string" ? value.trim() : "";
+          if (param && text) params.set(param, text);
+        }
+        return params;
+      },
+      { replace: true },
+    );
+  }
+
+  // manualSorting / manualFiltering: the server returns the rows already filtered and sorted;
+  // the table only keeps track of the active sort and filters.
   const table = useTable({
     features,
     columns,
     data: tickets ?? NO_TICKETS,
     getRowId: (ticket) => String(ticket.id),
-    state: { sorting },
+    state: { sorting, columnFilters },
     onSortingChange,
+    onColumnFiltersChange,
     manualSorting: true,
+    manualFiltering: true,
     enableMultiSort: false,
     enableSortingRemoval: false,
   });
+
+  const subjectColumn = table.getColumn("subject");
+  const senderColumn = table.getColumn("studentEmail");
+  const categoryColumn = table.getColumn("category");
+  const statusColumn = table.getColumn("status");
+  const filtered = columnFilters.length > 0;
+
 
   return (
     <div>
       <h1 className="text-2xl font-semibold">Tickets</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Support emails. Click a column heading to sort.
+        Support emails. Filter them below, or click a column heading to sort.
       </p>
 
-      <div className="mt-6">
+      <search aria-label="Filter tickets" className="mt-6 flex flex-wrap items-center gap-2">
+        <DebouncedInput
+          type="search"
+          aria-label="Filter by subject"
+          placeholder="Subject…"
+          maxLength={200}
+          className="w-56"
+          value={listParams.subject ?? ""}
+          onChange={(value) => subjectColumn?.setFilterValue(value)}
+        />
+        <DebouncedInput
+          type="search"
+          aria-label="Filter by sender"
+          placeholder="Sender name or email…"
+          maxLength={200}
+          className="w-56"
+          value={listParams.sender ?? ""}
+          onChange={(value) => senderColumn?.setFilterValue(value)}
+        />
+        <FilterSelect
+          label="Filter by category"
+          options={CATEGORY_OPTIONS}
+          value={listParams.category ?? null}
+          onChange={(value) => categoryColumn?.setFilterValue(value ?? undefined)}
+        />
+        <FilterSelect
+          label="Filter by status"
+          options={STATUS_OPTIONS}
+          value={listParams.status ?? null}
+          onChange={(value) => statusColumn?.setFilterValue(value ?? undefined)}
+        />
+        {filtered && (
+          <Button variant="ghost" size="sm" onClick={() => table.setColumnFilters([])}>
+            <X aria-hidden />
+            Clear filters
+          </Button>
+        )}
+      </search>
+
+      <div className="mt-4">
         {isError ? (
           <Alert variant="destructive">
             <CircleAlert />
             <AlertDescription>Could not load the tickets. Please try again.</AlertDescription>
           </Alert>
         ) : tickets?.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No tickets yet.</p>
+          <p className="text-sm text-muted-foreground">
+            {filtered ? "No tickets match these filters." : "No tickets yet."}
+          </p>
         ) : (
           <Table aria-label="Tickets" aria-busy={isPending || isFetching}>
             <TableHeader>
@@ -201,5 +328,33 @@ export function TicketsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// A dropdown filter in the filter bar. `null` is the "All ..." option.
+function FilterSelect({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: FilterOption[];
+  value: string | null;
+  onChange: (value: string | null) => void;
+}) {
+  return (
+    <Select items={options} value={value} onValueChange={(next) => onChange(next ?? null)}>
+      <SelectTrigger aria-label={label} className="w-44">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.label} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

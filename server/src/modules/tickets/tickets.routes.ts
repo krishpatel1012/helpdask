@@ -9,7 +9,8 @@ export const ticketsRouter = Router();
 
 ticketsRouter.use(requireAuth);
 
-// GET /api/tickets?sortBy=&sortOrder=: all tickets, sorted by the database (newest first by default).
+// GET /api/tickets?subject=&sender=&status=&sortBy=&sortOrder=: tickets filtered and sorted by the database
+// (every status, newest first by default).
 ticketsRouter.get("/", async (req, res) => {
   const parsed = listTicketsQuerySchema.safeParse(req.query);
   if (!parsed.success) {

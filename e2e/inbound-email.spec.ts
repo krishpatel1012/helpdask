@@ -38,6 +38,7 @@ test.describe("creating tickets", () => {
     expect(rest).toEqual({});
     // Fails when a new field is exposed, so that it gets reviewed.
     expect(Object.keys(ticket).sort()).toEqual([
+      "category",
       "createdAt",
       "id",
       "status",
@@ -51,6 +52,8 @@ test.describe("creating tickets", () => {
       studentEmail: email.from.email,
       studentName: "Test Student",
       status: "Open",
+      // Set later by the AI or an agent.
+      category: null,
     });
   });
 

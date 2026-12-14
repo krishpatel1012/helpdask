@@ -35,6 +35,7 @@ test.describe("GET /api/tickets", () => {
     // Fails when a new field is exposed, so that it gets reviewed.
     for (const ticket of tickets) {
       expect(Object.keys(ticket).sort()).toEqual([
+        "category",
         "createdAt",
         "id",
         "status",
@@ -98,6 +99,128 @@ test.describe("GET /api/tickets", () => {
         sortBy: "Unknown sort field.",
         sortOrder: "Sort order must be asc or desc.",
       },
+    });
+  });
+
+  test("filters by status in the database", async ({ request, adminApi }) => {
+    // Tickets from emails are always Open.
+    const created = await createTicket(request);
+    const ids = async (query: string) => {
+      const response = await adminApi.get(`/api/tickets?${query}`);
+      expect(response.status()).toBe(200);
+      return (await response.json()).tickets as { id: number; status: string }[];
+    };
+
+    const open = await ids("status=Open");
+    expect(open.map((t) => t.id)).toContain(created.id);
+    expect(open.every((t) => t.status === "Open")).toBe(true);
+
+    const resolved = await ids("status=Resolved&sortBy=subject&sortOrder=asc");
+    expect(resolved.map((t) => t.id)).not.toContain(created.id);
+    expect(resolved.every((t) => t.status === "Resolved")).toBe(true);
+  });
+
+  test("filters by subject and by sender name or email, ignoring case", async ({
+    request,
+    adminApi,
+  }) => {
+    const tag = `${Date.now()}`;
+    const refund = await createTicket(request, {
+      subject: `Refund please ${tag}`,
+      from: { email: `filter.${tag}@example.com`, name: `Filter Person ${tag}` },
+    });
+    const login = await createTicket(request, { subject: `Login broken ${tag}` });
+    const ids = async (query: string) => {
+      const response = await adminApi.get(`/api/tickets?${query}`);
+      expect(response.status()).toBe(200);
+      return ((await response.json()).tickets as { id: number }[]).map((t) => t.id);
+    };
+
+    expect(await ids(`subject=${encodeURIComponent(`REFUND PLEASE ${tag}`)}`)).toEqual([refund.id]);
+    expect(await ids(`subject=${tag}`)).toEqual([login.id, refund.id]);
+    // Sender matches the name...
+    expect(await ids(`sender=${encodeURIComponent(`person ${tag}`)}`)).toEqual([refund.id]);
+    // ...or the email.
+    expect(await ids(`sender=filter.${tag}%40example`)).toEqual([refund.id]);
+    // Filters combine.
+    expect(await ids(`subject=login&sender=filter.${tag}`)).toEqual([]);
+    expect(await ids(`subject=${tag}&sender=filter.${tag}&status=Open`)).toEqual([refund.id]);
+    // "%" and "_" are plain text, not wildcards.
+    expect(await ids(`subject=%25${tag}`)).toEqual([]);
+    expect(await ids(`subject=Refund_please`)).toEqual([]);
+    // A blank filter is no filter.
+    expect((await ids("subject=%20%20")).length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("rejects a filter over 200 characters with 400", async ({ adminApi }) => {
+    const response = await adminApi.get(`/api/tickets?sender=${"x".repeat(201)}`);
+
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid input",
+      fields: { sender: "Filter must be at most 200 characters." },
+    });
+  });
+
+  test("filters by category; uncategorized tickets only show without a category filter", async ({
+    request,
+    adminApi,
+  }) => {
+    // Tickets from emails have no category until the AI or an agent sets one, so they never
+    // match a category filter.
+    const created = await createTicket(request);
+    const tickets = async (query: string) => {
+      const response = await adminApi.get(`/api/tickets?${query}`);
+      expect(response.status()).toBe(200);
+      return (await response.json()).tickets as { id: number; category: string | null }[];
+    };
+
+    const all = await tickets("");
+    expect(all.find((t) => t.id === created.id)?.category).toBeNull();
+
+    const refunds = await tickets("category=RefundRequest&status=Open");
+    expect(refunds.map((t) => t.id)).not.toContain(created.id);
+    expect(refunds.every((t) => t.category === "RefundRequest")).toBe(true);
+  });
+
+  test("sorts by category with uncategorized tickets last in both directions", async ({
+    request,
+    adminApi,
+  }) => {
+    await createTicket(request);
+    const order = ["GeneralQuestion", "TechnicalQuestion", "RefundRequest", null];
+    for (const sortOrder of ["asc", "desc"]) {
+      const response = await adminApi.get(`/api/tickets?sortBy=category&sortOrder=${sortOrder}`);
+      expect(response.status()).toBe(200);
+      const categories = ((await response.json()).tickets as { category: string | null }[]).map(
+        (t) => t.category,
+      );
+      // Nulls are last; the categories before them follow the enum order (or its reverse).
+      const firstNull = categories.indexOf(null);
+      expect(categories.slice(firstNull).every((c) => c === null)).toBe(true);
+      const ranks = categories.slice(0, firstNull).map((c) => order.indexOf(c));
+      const sorted = [...ranks].sort((a, b) => (sortOrder === "asc" ? a - b : b - a));
+      expect(ranks).toEqual(sorted);
+    }
+  });
+
+  test("rejects an unknown category with 400", async ({ adminApi }) => {
+    const response = await adminApi.get("/api/tickets?category=Spam");
+
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid input",
+      fields: { category: "Unknown category." },
+    });
+  });
+
+  test("rejects an unknown status with 400", async ({ adminApi }) => {
+    const response = await adminApi.get("/api/tickets?status=Deleted");
+
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid input",
+      fields: { status: "Unknown status." },
     });
   });
 
@@ -203,6 +326,66 @@ test.describe("tickets page", () => {
     // The sort survives a reload.
     await page.reload();
     await expect(subjectHeader).toHaveAttribute("aria-sort", "descending");
+  });
+
+  test("filtering by subject, sender and status narrows the list and survives a reload", async ({
+    page,
+    context,
+    request,
+  }) => {
+    const tag = `${Date.now()}`;
+    const match = await createTicket(request, {
+      subject: `Certificate missing ${tag}`,
+      from: { email: `ui.${tag}@example.com`, name: `Ui Sender ${tag}` },
+    });
+    const other = await createTicket(request, { subject: `Certificate question ${tag}` });
+    await signInByApi(context.request, admin);
+    await page.goto("/tickets");
+    const table = page.getByRole("table", { name: "Tickets" });
+    const filters = page.getByRole("search", { name: "Filter tickets" });
+    await expect(table.getByRole("columnheader", { name: "Sender" })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: "Category" })).toBeVisible();
+
+    await filters.getByRole("searchbox", { name: "Filter by subject" }).fill(tag);
+    await expect(page).toHaveURL(new RegExp(`subject=${tag}`));
+    await expect(table.getByRole("row")).toHaveCount(3);
+
+    await filters.getByRole("searchbox", { name: "Filter by sender" }).fill(`ui sender ${tag}`);
+    await expect(page).toHaveURL(/sender=/);
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expect(table.getByRole("row").nth(1)).toContainText(match.subject);
+    await expect(table.getByText(other.subject)).toBeHidden();
+
+    // New tickets are Open, so Resolved leaves nothing.
+    await filters.getByRole("combobox", { name: "Filter by status" }).click();
+    await page.getByRole("option", { name: "Resolved" }).click();
+    await expect(page).toHaveURL(/status=Resolved/);
+    await expect(page.getByText("No tickets match these filters.")).toBeVisible();
+
+    await filters.getByRole("combobox", { name: "Filter by status" }).click();
+    await page.getByRole("option", { name: "Open" }).click();
+    await expect(table.getByRole("row").nth(1)).toContainText(match.subject);
+
+    // New tickets have no category yet.
+    await filters.getByRole("combobox", { name: "Filter by category" }).click();
+    await page.getByRole("option", { name: "Refund request" }).click();
+    await expect(page).toHaveURL(/category=RefundRequest/);
+    await expect(page.getByText("No tickets match these filters.")).toBeVisible();
+    await filters.getByRole("combobox", { name: "Filter by category" }).click();
+    await page.getByRole("option", { name: "All categories" }).click();
+    await expect(page).not.toHaveURL(/category=/);
+    await expect(table.getByRole("row").nth(1)).toContainText(match.subject);
+    await expect(table.getByRole("row").nth(1)).toContainText("Uncategorized");
+
+    await page.reload();
+    await expect(filters.getByRole("searchbox", { name: "Filter by subject" })).toHaveValue(tag);
+    await expect(filters.getByRole("combobox", { name: "Filter by status" })).toContainText("Open");
+    await expect(table.getByRole("row")).toHaveCount(2);
+
+    await filters.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page).not.toHaveURL(/subject=|sender=|category=|status=/);
+    await expect(filters.getByRole("searchbox", { name: "Filter by subject" })).toHaveValue("");
+    await expect(table.getByText(other.subject)).toBeVisible();
   });
 
   test("logged-out visitors are sent to the login page", async ({ page }) => {

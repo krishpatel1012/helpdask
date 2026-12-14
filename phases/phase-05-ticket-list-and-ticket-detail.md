@@ -2,11 +2,13 @@
 Why now: after this phase the system works by hand, with no outside services. This gives a demo, a fallback when the AI fails, and a place to check AI results later.
 
 - [x] Ticket list page as a table (newest first)
-- [ ] Filter by status and category
+- [x] Filter by status and category
+  - [x] Status filter (All statuses / Open / Resolved / Closed), done by the server, kept in the URL
+  - [x] Category column and filter (All categories / each category), done by the server, kept in the URL
 - [ ] Sort by created date and updated date
   - [x] Server-side sorting by every list column (#, subject, student, status, received), TanStack Table headers, sort kept in the URL
   - [ ] Updated date: add the column once tickets can be changed
-- [ ] Search by subject or student email
+- [x] Search by subject or student email (separate Subject and Sender filters; Sender matches name or email)
 - [ ] Pagination
 - [ ] Ticket detail page: the email conversation, status and category
 - [ ] Change a ticket's status
