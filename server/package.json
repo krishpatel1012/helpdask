@@ -11,6 +11,7 @@
     "db:migrate": "bun --bun prisma migrate dev",
     "db:studio": "bun --bun prisma studio",
     "db:seed": "bun src/seed.ts",
+    "db:seed:tickets": "bun src/seed-tickets.ts",
     "email:simulate": "bun src/scripts/simulate-inbound-email.ts"
   },
   "dependencies": {

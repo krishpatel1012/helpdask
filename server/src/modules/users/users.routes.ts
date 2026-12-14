@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireAdmin } from "../../middleware/require-admin";
 import { requireAuth } from "../../middleware/require-auth";
-import type { z } from "zod";
+import { invalidInput } from "../../lib/validation";
 import { createUserSchema, updateUserSchema, userIdParamsSchema } from "./users.schema";
 import {
   CannotDeleteAdminError,
@@ -91,11 +91,3 @@ usersRouter.delete("/:id", async (req, res) => {
     }
   }
 });
-
-// 400 body: one message per invalid field.
-function invalidInput(error: z.ZodError) {
-  const fields = Object.fromEntries(
-    error.issues.map((issue) => [String(issue.path[0]), issue.message]),
-  );
-  return { error: "Invalid input", fields };
-}

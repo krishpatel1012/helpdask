@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/db";
+import type { ListTicketsQuery } from "./tickets.schema";
 
 // The only ticket fields sent to clients (ticket list and inbound email webhook).
 export const ticketSelect = {
@@ -10,10 +11,11 @@ export const ticketSelect = {
   createdAt: true,
 } as const;
 
-// All tickets, newest first. The id breaks ties between tickets created in the same millisecond.
-export function listTickets() {
+// All tickets in the requested order. The id breaks ties (same subject, status, or
+// creation millisecond) so the order is stable between requests.
+export function listTickets({ sortBy, sortOrder }: ListTicketsQuery) {
   return prisma.ticket.findMany({
     select: ticketSelect,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: sortBy === "id" ? [{ id: sortOrder }] : [{ [sortBy]: sortOrder }, { id: sortOrder }],
   });
 }

@@ -18,6 +18,7 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 - Admin-only features need both guards: `requireAuth, requireAdmin` on the API router (`server/src/middleware/require-admin.ts`, 403 for agents; see `server/src/modules/users/users.routes.ts`) and the page nested under `RequireAdmin` in `client/src/App.tsx`. Hiding a navbar link is not protection.
 - API responses: query with an explicit Prisma `select` so only whitelisted fields leave the server (never passwords, sessions or accounts). The e2e tests assert the exact keys of each response, so a new field fails a test and gets reviewed.
 - UI: shadcn/ui (Base UI, default `nova` style, neutral theme) in `client/src/components/ui`. Use these components and theme tokens (`bg-background`, `text-muted-foreground`) rather than raw colors. Add more from `client/` with `bunx --bun shadcn@latest add <name>`. `@/` maps to `client/src`.
+- Tables: TanStack Table v9 (`@tanstack/react-table`: `useTable` + `tableFeatures`, not v8's `useReactTable`) rendered with the shadcn `Table` components. Sorting happens on the server: `manualSorting: true`, the sort is kept in the URL (`?sortBy=&sortOrder=`) and sent as query params, which the server validates against a whitelist of fields (see `TicketsPage.tsx` and `server/src/modules/tickets/tickets.schema.ts`).
 - Loading states: shadcn `Skeleton` shaped like the content, not spinners or "Loading..." text (see the table rows in `UsersPage.tsx` and `client/src/components/AppSkeleton.tsx`). Give the placeholder `role="status"` and an `aria-label` so screen readers and tests can find it.
 - Validation: always use **Zod** to validate data, never hand-written checks.
   - Server: every route that reads `req.body`, `req.query` or `req.params` validates it with a Zod schema (`safeParse`) before using it. Invalid input → `400 { error: "Invalid input", fields: { <field>: <message> } }`. Use the parsed data, not `req.body`. See `server/src/modules/users/users.schema.ts`.
@@ -36,7 +37,7 @@ Do this even for well-known libraries. Versions here are newer than most trainin
 ## Commands (run from the project root)
 - `bun run dev`: start client (http://localhost:5180) and server (http://localhost:3000)
 - `bun run typecheck` / `bun run build`
-- `bun run --filter server db:generate | db:migrate | db:studio | db:seed` (seed creates the admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`)
+- `bun run --filter server db:generate | db:migrate | db:studio | db:seed` (seed creates the admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`); `db:seed:tickets` adds 100 sample tickets to try the ticket list (`-- --reset` recreates them)
 - `bun run test`: client component tests (Vitest + React Testing Library + happy-dom). Name them `*.test.tsx` next to the component (e.g. `client/src/pages/UsersPage.test.tsx`). Render with `renderWithQueryClient` from `client/src/test/render.tsx` and mock HTTP with `vi.spyOn(api, "get")`. While writing tests: `bun run --filter client test:watch` re-runs on change; `bun run --filter client test:ui` opens the Vitest UI in the browser.
 - `bun run test:e2e` / `bun run test:e2e:ui`: Playwright tests in `e2e/` (config in `playwright.config.ts`). It starts its own client (5190) and server (3100) using `server/.env.test`, and empties and re-seeds the separate `helpdesk_test` database before every run.
 
