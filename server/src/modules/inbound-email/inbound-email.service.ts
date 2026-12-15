@@ -18,11 +18,18 @@ function htmlToText(html: string) {
     .trim();
 }
 
-// Every email becomes a new Open ticket (no threading of follow-ups yet).
-export function createTicketFromEmail({ from, subject, text, html }: InboundEmail) {
+// Every email becomes a new Open ticket (no threading of follow-ups yet), in the category the
+// sender picked, if any.
+export function createTicketFromEmail({ from, subject, text, html, category }: InboundEmail) {
   const body = text?.trim() ? text.trim() : htmlToText(html ?? "");
   return prisma.ticket.create({
-    data: { subject, body, studentEmail: from.email, studentName: from.name || null },
+    data: {
+      subject,
+      body,
+      studentEmail: from.email,
+      studentName: from.name || null,
+      category: category ?? null,
+    },
     select: ticketSelect,
   });
 }

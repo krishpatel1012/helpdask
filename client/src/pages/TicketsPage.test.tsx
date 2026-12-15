@@ -112,6 +112,16 @@ describe("TicketsPage", () => {
     expect(row.getByText(new Date(newest.createdAt).toLocaleString())).toBeInTheDocument();
   });
 
+  it("links each subject to the ticket's page", async () => {
+    mockTickets([newest]);
+    renderTicketsPage();
+
+    expect(await screen.findByRole("link", { name: newest.subject })).toHaveAttribute(
+      "href",
+      `/tickets/${newest.id}`,
+    );
+  });
+
   it("shows only the email when the student has no name", async () => {
     mockTickets([middle]);
     renderTicketsPage();

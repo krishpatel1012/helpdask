@@ -281,6 +281,117 @@ test.describe("GET /api/tickets", () => {
   });
 });
 
+test.describe("GET /api/tickets/:id", () => {
+  test("returns one ticket with its email text and only the whitelisted fields", async ({
+    request,
+    adminApi,
+  }) => {
+    const created = await createTicket(request, { text: "Line one\nLine two" });
+
+    const response = await adminApi.get(`/api/tickets/${created.id}`);
+
+    expect(response.status()).toBe(200);
+    const { ticket, ...rest } = await response.json();
+    expect(rest).toEqual({});
+    expect(ticket).toEqual({ ...created, body: "Line one\nLine two", updatedAt: expect.any(String) });
+    // Fails when a new field is exposed, so that it gets reviewed.
+    expect(Object.keys(ticket).sort()).toEqual([
+      "body",
+      "category",
+      "createdAt",
+      "id",
+      "status",
+      "studentEmail",
+      "studentName",
+      "subject",
+      "updatedAt",
+    ]);
+  });
+
+  test("agents can open a ticket too", async ({ request, newApi, agent }) => {
+    const created = await createTicket(request);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+
+    const response = await agentApi.get(`/api/tickets/${created.id}`);
+
+    expect(response.status()).toBe(200);
+    expect((await response.json()).ticket.id).toBe(created.id);
+  });
+
+  test("answers 404 for an unknown or invalid id", async ({ adminApi }) => {
+    for (const id of ["2000000000", "abc", "0", "-1", "1.5", "99999999999"]) {
+      const response = await adminApi.get(`/api/tickets/${id}`);
+      expect(response.status(), id).toBe(404);
+      expect(await response.json()).toEqual({ error: "Ticket not found." });
+    }
+  });
+
+  test("a logged-out visitor gets 401", async ({ request }) => {
+    const created = await createTicket(request);
+
+    const response = await request.get(`/api/tickets/${created.id}`);
+
+    expect(response.status()).toBe(401);
+  });
+});
+
+test.describe("ticket detail page", () => {
+  test("clicking a subject opens the ticket, and Back returns to the filtered list", async ({
+    page,
+    context,
+    request,
+    agent,
+  }) => {
+    const tag = `detail ${Date.now()}`;
+    const ticket = await createTicket(request, {
+      subject: `${tag} certificate`,
+      from: { email: "detail.student@example.com", name: "Detail Student" },
+      text: "Where can I download my certificate?",
+      category: "GeneralQuestion",
+    });
+    await signInByApi(context.request, agent);
+    await page.goto(`/tickets?subject=${encodeURIComponent(tag)}`);
+
+    await page.getByRole("table", { name: "Tickets" }).getByRole("link", { name: ticket.subject }).click();
+
+    await expect(page).toHaveURL(`/tickets/${ticket.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: ticket.subject })).toBeVisible();
+    await expect(page.getByText(`Ticket #${ticket.id}`)).toBeVisible();
+    await expect(page.getByText("Detail Student")).toBeVisible();
+    await expect(page.getByText("<detail.student@example.com>")).toBeVisible();
+    // The category the sender chose; it can't be changed on this page.
+    await expect(page.getByText("General question")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Category" })).toHaveCount(0);
+    await expect(page.getByText("Unassigned")).toBeVisible();
+    await expect(page.getByText("Where can I download my certificate?")).toBeVisible();
+
+    // The page also works on its own (reload / shared link).
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: ticket.subject })).toBeVisible();
+
+    await page.getByRole("link", { name: "Back to tickets" }).click();
+    await expect(page).toHaveURL(new RegExp(`/tickets\\?subject=`));
+    await expect(page.getByRole("searchbox", { name: "Filter by subject" })).toHaveValue(tag);
+  });
+
+  test("an unknown ticket shows Ticket not found", async ({ page, context }) => {
+    await signInByApi(context.request, admin);
+
+    await page.goto("/tickets/2000000000");
+
+    await expect(page.getByText("Ticket not found.")).toBeVisible();
+  });
+
+  test("logged-out visitors are sent to the login page", async ({ page, request }) => {
+    const ticket = await createTicket(request);
+
+    await page.goto(`/tickets/${ticket.id}`);
+
+    await expect(page).toHaveURL("/login");
+  });
+});
+
 test.describe("tickets page", () => {
   test("an agent opens Tickets from the navbar and sees the newest ticket first", async ({
     page,

@@ -24,6 +24,13 @@ export const TICKET_CATEGORY_LABELS: Record<TicketCategory, string> = {
   RefundRequest: "Refund request",
 };
 
+// Badge variant for each status, on the list and the detail page.
+export const TICKET_STATUS_BADGE = {
+  [TicketStatus.Open]: "default",
+  [TicketStatus.Resolved]: "secondary",
+  [TicketStatus.Closed]: "outline",
+} as const;
+
 // One ticket as returned by GET /api/tickets (see server/src/modules/tickets/tickets.service.ts).
 export type Ticket = {
   id: number;
@@ -133,4 +140,27 @@ export const ticketsQuery = (params: TicketListParams) =>
     queryKey: ["tickets", params],
     queryFn: ({ signal }) => fetchTickets(params, signal),
     placeholderData: keepPreviousData,
+  });
+
+// One ticket as returned by GET /api/tickets/:id (ticketDetailSelect on the server).
+export type TicketDetail = Ticket & {
+  // The email text.
+  body: string;
+  updatedAt: string;
+};
+
+// One ticket with its email text. Rejects with a 404 AxiosError when it does not exist.
+export async function fetchTicket(id: string, signal: AbortSignal): Promise<TicketDetail> {
+  const { data } = await api.get<{ ticket: TicketDetail }>(
+    `/tickets/${encodeURIComponent(id)}`,
+    { signal },
+  );
+  return data.ticket;
+}
+
+// Use with useQuery. Covered by invalidating ["tickets"].
+export const ticketQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["tickets", "detail", id],
+    queryFn: ({ signal }) => fetchTicket(id, signal),
   });

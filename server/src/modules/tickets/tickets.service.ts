@@ -13,6 +13,26 @@ export const ticketSelect = {
   createdAt: true,
 } as const;
 
+// The fields of one ticket on its detail page: the list fields plus the email text.
+export const ticketDetailSelect = {
+  ...ticketSelect,
+  body: true,
+  updatedAt: true,
+} as const;
+
+export class TicketNotFoundError extends Error {
+  constructor() {
+    super("Ticket not found.");
+  }
+}
+
+// One ticket with its email text. Throws TicketNotFoundError when no ticket has this id.
+export async function getTicket(id: number) {
+  const ticket = await prisma.ticket.findUnique({ where: { id }, select: ticketDetailSelect });
+  if (!ticket) throw new TicketNotFoundError();
+  return ticket;
+}
+
 // Prisma's `contains` becomes ILIKE without escaping, so "%" or "_" typed in a filter would
 // match anything. Escape them (and the escape character) to match the text literally.
 function literal(text: string) {

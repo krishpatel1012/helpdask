@@ -49,3 +49,8 @@ export const listTicketsQuerySchema = z.object({
 });
 
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
+
+// GET /api/tickets/:id. Anything but a positive whole number is treated as "not found".
+export const ticketIdParamsSchema = z.object({
+  id: z.coerce.number<string>().int().positive().max(2_147_483_647),
+});

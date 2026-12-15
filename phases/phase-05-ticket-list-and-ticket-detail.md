@@ -10,9 +10,9 @@ Why now: after this phase the system works by hand, with no outside services. Th
   - [ ] Updated date: add the column once tickets can be changed
 - [x] Search by subject or student email (separate Subject and Sender filters; Sender matches name or email)
 - [x] Pagination (server-side, 20 per page by default, 10 / 20 / 50 to choose, kept in the URL)
-- [ ] Ticket detail page: the email conversation, status and category
+- [x] Ticket detail page: the email conversation, status and category (`/tickets/:id`, opened by clicking a subject; read-only, `GET /api/tickets/:id`)
 - [ ] Change a ticket's status
-- [ ] Change a ticket's category by hand
+- [x] ~~Change a ticket's category by hand~~ Dropped: the category is the one the sender chose (inbound email `category`), shown read-only on the detail page
 - [ ] Empty states and loading states
 
 Done when: an agent can find a ticket, open it and change its status.

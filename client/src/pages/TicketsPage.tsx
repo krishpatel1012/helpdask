@@ -23,7 +23,7 @@ import {
   CircleAlert,
   X,
 } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { DebouncedInput } from "@/components/DebouncedInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +51,7 @@ import {
   parseTicketListParams,
   TICKET_CATEGORY_LABELS,
   TICKET_FILTER_PARAMS,
+  TICKET_STATUS_BADGE,
   type Ticket,
   type TicketFilterParam,
   type TicketListParams,
@@ -58,12 +59,6 @@ import {
   TicketStatus,
   ticketsQuery,
 } from "../lib/tickets";
-
-const STATUS_BADGE = {
-  [TicketStatus.Open]: "default",
-  [TicketStatus.Resolved]: "secondary",
-  [TicketStatus.Closed]: "outline",
-} as const;
 
 // Options of the select filters; null is "no filter".
 type FilterOption = { label: string; value: string | null };
@@ -103,11 +98,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("subject", {
     header: "Subject",
     sortDescFirst: false,
-    cell: (info) => (
-      <div className="max-w-xs truncate font-medium" title={info.getValue()}>
-        {info.getValue()}
-      </div>
-    ),
+    cell: ({ row: { original: ticket } }) => <SubjectLink ticket={ticket} />,
   }),
   columnHelper.accessor("studentEmail", {
     header: "Sender",
@@ -137,7 +128,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("status", {
     header: "Status",
     sortDescFirst: false,
-    cell: (info) => <Badge variant={STATUS_BADGE[info.getValue()]}>{info.getValue()}</Badge>,
+    cell: (info) => <Badge variant={TICKET_STATUS_BADGE[info.getValue()]}>{info.getValue()}</Badge>,
   }),
   columnHelper.accessor("createdAt", {
     header: "Received",
@@ -393,6 +384,22 @@ export function TicketsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// The subject opens the ticket's page. The list's filters, sort and page go along as link
+// state, so "Back to tickets" returns to the same view.
+function SubjectLink({ ticket }: { ticket: Ticket }) {
+  const { search } = useLocation();
+  return (
+    <Link
+      to={`/tickets/${ticket.id}`}
+      state={{ from: search }}
+      title={ticket.subject}
+      className="block max-w-xs truncate font-medium hover:underline"
+    >
+      {ticket.subject}
+    </Link>
   );
 }
 

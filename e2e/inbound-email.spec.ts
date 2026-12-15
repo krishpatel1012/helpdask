@@ -52,9 +52,16 @@ test.describe("creating tickets", () => {
       studentEmail: email.from.email,
       studentName: "Test Student",
       status: "Open",
-      // Set later by the AI or an agent.
+      // No category chosen by the sender: set later by the AI.
       category: null,
     });
+  });
+
+  test("the ticket gets the category the sender chose", async ({ request }) => {
+    const response = await sendEmail(request, sampleEmail({ category: "RefundRequest" }));
+
+    expect(response.status()).toBe(201);
+    expect((await response.json()).ticket.category).toBe("RefundRequest");
   });
 
   test("each email gets its own ticket", async ({ request }) => {
@@ -124,6 +131,13 @@ test.describe("invalid emails", () => {
     expect((await response.json()).fields).toEqual({
       body: "The email needs a text or HTML body.",
     });
+  });
+
+  test("an unknown category gets 400", async ({ request }) => {
+    const response = await sendEmail(request, sampleEmail({ category: "Spam" }));
+
+    expect(response.status()).toBe(400);
+    expect((await response.json()).fields).toEqual({ category: "Unknown category." });
   });
 
   test("an email without a sender gets 400", async ({ request }) => {
