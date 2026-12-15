@@ -342,6 +342,110 @@ test.describe("GET /api/tickets/:id", () => {
   });
 });
 
+test.describe("changing status and category", () => {
+  test("PATCH changes the status and the category, together or one at a time", async ({
+    request,
+    adminApi,
+  }) => {
+    const created = await createTicket(request);
+
+    const both = await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { status: "Resolved", category: "TechnicalQuestion" },
+    });
+    expect(both.status()).toBe(200);
+    const updated = (await both.json()).ticket;
+    expect(updated).toMatchObject({ status: "Resolved", category: "TechnicalQuestion" });
+    // Changing a ticket moves its "Last updated" time.
+    expect(new Date(updated.updatedAt).getTime()).toBeGreaterThan(
+      new Date(created.createdAt).getTime(),
+    );
+
+    const closed = await adminApi.patch(`/api/tickets/${created.id}`, { data: { status: "Closed" } });
+    // Fields left out keep their value.
+    expect((await closed.json()).ticket).toMatchObject({
+      status: "Closed",
+      category: "TechnicalQuestion",
+      assignedTo: null,
+    });
+    const saved = (await (await adminApi.get(`/api/tickets/${created.id}`)).json()).ticket;
+    expect(saved).toMatchObject({ status: "Closed", category: "TechnicalQuestion" });
+  });
+
+  test("category null (None) clears the category", async ({ request, adminApi }) => {
+    const created = await createTicket(request, { category: "RefundRequest" });
+
+    const response = await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { category: null },
+    });
+
+    expect(response.status()).toBe(200);
+    expect((await response.json()).ticket.category).toBeNull();
+    const saved = (await (await adminApi.get(`/api/tickets/${created.id}`)).json()).ticket;
+    expect(saved.category).toBeNull();
+  });
+
+  test("agents can change the status and category", async ({ request, newApi, agent }) => {
+    const created = await createTicket(request);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+
+    const response = await agentApi.patch(`/api/tickets/${created.id}`, {
+      data: { status: "Resolved", category: "RefundRequest" },
+    });
+
+    expect(response.status()).toBe(200);
+    expect((await response.json()).ticket).toMatchObject({
+      status: "Resolved",
+      category: "RefundRequest",
+    });
+  });
+
+  test("rejects an unknown status or category, or no change, with 400", async ({
+    request,
+    adminApi,
+  }) => {
+    const created = await createTicket(request, { category: "GeneralQuestion" });
+    const patch = (data: object) => adminApi.patch(`/api/tickets/${created.id}`, { data });
+
+    const unknown = await patch({ status: "Deleted", category: "Spam" });
+    expect(unknown.status()).toBe(400);
+    expect(await unknown.json()).toEqual({
+      error: "Invalid input",
+      fields: { status: "Unknown status.", category: "Unknown category." },
+    });
+
+    const nothing = await patch({});
+    expect(nothing.status()).toBe(400);
+    expect(await nothing.json()).toEqual({
+      error: "Invalid input",
+      fields: { body: "Nothing to change." },
+    });
+
+    // Other fields can't be changed and don't count as a change.
+    const subject = await patch({ subject: "Changed" });
+    expect(subject.status()).toBe(400);
+
+    // Nothing was saved.
+    const saved = (await (await adminApi.get(`/api/tickets/${created.id}`)).json()).ticket;
+    expect(saved).toMatchObject({ status: "Open", category: "GeneralQuestion", subject: created.subject });
+  });
+
+  test("a change shows in the ticket list's filters", async ({ request, adminApi }) => {
+    const tag = `status change ${Date.now()}`;
+    const created = await createTicket(request, { subject: tag });
+    await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { status: "Resolved", category: "RefundRequest" },
+    });
+
+    const list = async (query: string) =>
+      ((await (await adminApi.get(`/api/tickets?subject=${encodeURIComponent(tag)}&${query}`)).json())
+        .tickets as { id: number }[]).map((t) => t.id);
+
+    expect(await list("status=Resolved&category=RefundRequest")).toEqual([created.id]);
+    expect(await list("status=Open")).toEqual([]);
+  });
+});
+
 test.describe("assigning tickets", () => {
   // The exact fields of the detail response (and of the assignee in it).
   const DETAIL_KEYS = [
@@ -433,7 +537,7 @@ test.describe("assigning tickets", () => {
     });
     expect(deleted.status()).toBe(400);
 
-    for (const data of [{}, { assignedToId: "" }, { assignedToId: 5 }]) {
+    for (const data of [{ assignedToId: "" }, { assignedToId: 5 }]) {
       const response = await adminApi.patch(`/api/tickets/${created.id}`, { data });
       expect(response.status(), JSON.stringify(data)).toBe(400);
       expect(await response.json()).toEqual({
@@ -477,6 +581,49 @@ test.describe("assigning tickets", () => {
 });
 
 test.describe("ticket detail page", () => {
+  test("an agent changes the status and category; they stay after a reload", async ({
+    page,
+    context,
+    request,
+    agent,
+  }) => {
+    const ticket = await createTicket(request, { subject: `status ui ${Date.now()}` });
+    await signInByApi(context.request, agent);
+    await page.goto(`/tickets/${ticket.id}`);
+    const status = page.getByRole("combobox", { name: "Status" });
+    const category = page.getByRole("combobox", { name: "Category" });
+    await expect(status).toContainText("Open");
+    await expect(category).toContainText("None");
+
+    await status.click();
+    await page.getByRole("option", { name: "Resolved" }).click();
+    await expect(status).toContainText("Resolved");
+    await expect(status).toBeEnabled();
+
+    await category.click();
+    await page.getByRole("option", { name: "Technical question" }).click();
+    await expect(category).toContainText("Technical question");
+    await expect(category).toBeEnabled();
+
+    await page.reload();
+    await expect(status).toContainText("Resolved");
+    await expect(category).toContainText("Technical question");
+
+    // The list shows the change too.
+    await page.getByRole("link", { name: "Back to tickets" }).click();
+    const row = page.getByRole("row").filter({ hasText: ticket.subject }).first();
+    await expect(row).toContainText("Resolved");
+    await expect(row).toContainText("Technical question");
+
+    // "None" clears the category again; the list shows it as Uncategorized.
+    await row.getByRole("link", { name: ticket.subject }).click();
+    await category.click();
+    await page.getByRole("option", { name: "None" }).click();
+    await expect(category).toContainText("None");
+    await expect(category).toBeEnabled();
+    await page.getByRole("link", { name: "Back to tickets" }).click();
+    await expect(row).toContainText("Uncategorized");
+  });
   test("an agent assigns a ticket to themselves; it stays after a reload", async ({
     page,
     context,
@@ -526,9 +673,9 @@ test.describe("ticket detail page", () => {
     await expect(page.getByText(`Ticket #${ticket.id}`)).toBeVisible();
     await expect(page.getByText("Detail Student")).toBeVisible();
     await expect(page.getByText("<detail.student@example.com>")).toBeVisible();
-    // The category the sender chose; it can't be changed on this page.
-    await expect(page.getByText("General question")).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Category" })).toHaveCount(0);
+    // The category the sender chose, and the status of a new ticket.
+    await expect(page.getByRole("combobox", { name: "Category" })).toContainText("General question");
+    await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Open");
     await expect(page.getByRole("combobox", { name: "Assigned to" })).toContainText("Unassigned");
     await expect(page.getByText("Where can I download my certificate?")).toBeVisible();
 

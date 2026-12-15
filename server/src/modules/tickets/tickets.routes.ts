@@ -1,14 +1,14 @@
 import { Router } from "express";
 import { invalidInput } from "../../lib/validation";
 import { requireAuth } from "../../middleware/require-auth";
-import { assignTicketSchema, listTicketsQuerySchema, ticketIdParamsSchema } from "./tickets.schema";
+import { listTicketsQuerySchema, ticketIdParamsSchema, updateTicketSchema } from "./tickets.schema";
 import {
   AssigneeNotFoundError,
-  assignTicket,
   getTicket,
   listAssignees,
   listTickets,
   TicketNotFoundError,
+  updateTicket,
 } from "./tickets.service";
 
 // Mounted at /api/tickets. Admins and agents both handle tickets.
@@ -53,22 +53,23 @@ ticketsRouter.get("/:id", async (req, res) => {
     throw error;
   }
 });
-// PATCH /api/tickets/:id { assignedToId }: assigns the ticket to an admin or agent, or
-// unassigns it (null). Any admin or agent can (re)assign any ticket.
+// PATCH /api/tickets/:id { status?, category?, assignedToId? }: changes the status, the
+// category and / or who it is assigned to (null = unassign). Any admin or agent can change
+// any ticket.
 ticketsRouter.patch("/:id", async (req, res) => {
   const params = ticketIdParamsSchema.safeParse(req.params);
   if (!params.success) {
     res.status(404).json({ error: "Ticket not found." });
     return;
   }
-  const parsed = assignTicketSchema.safeParse(req.body);
+  const parsed = updateTicketSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json(invalidInput(parsed.error));
     return;
   }
 
   try {
-    res.json({ ticket: await assignTicket(params.data.id, parsed.data) });
+    res.json({ ticket: await updateTicket(params.data.id, parsed.data) });
   } catch (error) {
     if (error instanceof TicketNotFoundError) {
       res.status(404).json({ error: error.message });

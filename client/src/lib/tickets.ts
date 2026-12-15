@@ -182,22 +182,35 @@ export const assigneesQuery = queryOptions({
   queryFn: ({ signal }) => fetchAssignees(signal),
 });
 
-// Keep in sync with assignTicketSchema in server/src/modules/tickets/tickets.schema.ts.
-// null unassigns the ticket.
-export const assignTicketSchema = z.object({
-  assignedToId: z
-    .string({ error: "Choose an agent." })
-    .trim()
-    .min(1, { error: "Choose an agent." })
-    .max(100, { error: "Choose an agent." })
-    .nullable(),
-});
+// Keep in sync with updateTicketSchema in server/src/modules/tickets/tickets.schema.ts.
+// Changes any of status, category and assignee (null = unassign); at least one is needed.
+// category null = None (Uncategorized).
+export const updateTicketSchema = z
+  .object({
+    status: z.enum(TicketStatus, { error: "Unknown status." }).optional(),
+    // null = None (Uncategorized).
+    category: z.enum(TicketCategory, { error: "Unknown category." }).nullable().optional(),
+    assignedToId: z
+      .string({ error: "Choose an agent." })
+      .trim()
+      .min(1, { error: "Choose an agent." })
+      .max(100, { error: "Choose an agent." })
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (changes) =>
+      changes.status !== undefined ||
+      changes.category !== undefined ||
+      changes.assignedToId !== undefined,
+    { error: "Nothing to change.", path: ["body"] },
+  );
 
-export type AssignTicketValues = z.infer<typeof assignTicketSchema>;
+export type UpdateTicketValues = z.infer<typeof updateTicketSchema>;
 
-// PATCH /api/tickets/:id: assigns the ticket (or unassigns it with null). Returns the
-// updated ticket. Rejects with 400 when the agent no longer exists.
-export async function assignTicket(id: string, values: AssignTicketValues): Promise<TicketDetail> {
+// PATCH /api/tickets/:id: changes the status, category and / or assignee. Returns the updated
+// ticket. Rejects with 400 when the agent no longer exists.
+export async function updateTicket(id: string, values: UpdateTicketValues): Promise<TicketDetail> {
   const { data } = await api.patch<{ ticket: TicketDetail }>(
     `/tickets/${encodeURIComponent(id)}`,
     values,

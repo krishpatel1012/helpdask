@@ -1,7 +1,7 @@
 import { prisma } from "../../lib/db";
 import type { Prisma } from "../../generated/prisma/client";
 import { Role } from "../../lib/permissions";
-import type { AssignTicketInput, ListTicketsQuery } from "./tickets.schema";
+import type { ListTicketsQuery, UpdateTicketInput } from "./tickets.schema";
 
 // The only ticket fields sent to clients (ticket list and inbound email webhook).
 export const ticketSelect = {
@@ -60,9 +60,13 @@ export function listAssignees() {
   });
 }
 
-// Assigns the ticket to `assignedToId`, or unassigns it (null). Throws TicketNotFoundError or
-// AssigneeNotFoundError (unknown, deleted or not an admin / agent).
-export async function assignTicket(id: number, { assignedToId }: AssignTicketInput) {
+// Changes the status, category and / or assignee (null = unassign); fields left out stay as
+// they are. Throws TicketNotFoundError or AssigneeNotFoundError (unknown, deleted or not an
+// admin / agent).
+export async function updateTicket(
+  id: number,
+  { status, category, assignedToId }: UpdateTicketInput,
+) {
   return prisma.$transaction(async (tx) => {
     const ticket = await tx.ticket.findUnique({ where: { id }, select: { id: true } });
     if (!ticket) throw new TicketNotFoundError();
@@ -73,7 +77,11 @@ export async function assignTicket(id: number, { assignedToId }: AssignTicketInp
       });
       if (!assignee) throw new AssigneeNotFoundError();
     }
-    return tx.ticket.update({ where: { id }, data: { assignedToId }, select: ticketDetailSelect });
+    return tx.ticket.update({
+      where: { id },
+      data: { status, category, assignedToId },
+      select: ticketDetailSelect,
+    });
   });
 }
 

@@ -3,7 +3,6 @@ import { isAxiosError } from "axios";
 import { ArrowLeft, CircleAlert } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -15,14 +14,15 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  type AssignTicketValues,
   assigneesQuery,
-  assignTicket,
-  assignTicketSchema,
   TICKET_CATEGORY_LABELS,
-  TICKET_STATUS_BADGE,
+  TicketCategory,
   type TicketDetail,
+  TicketStatus,
   ticketQuery,
+  type UpdateTicketValues,
+  updateTicket,
+  updateTicketSchema,
 } from "../lib/tickets";
 
 // /tickets/:id: one ticket with its email. Opened by clicking a subject on the Tickets page.
@@ -70,142 +70,263 @@ function BackLink() {
   );
 }
 
+// Two columns on wide screens: the ticket and its email on the left, the fields an agent
+// changes (status, category, assignee) on the right. They stack on narrow screens.
 function TicketView({ ticket }: { ticket: TicketDetail }) {
   return (
-    <article aria-labelledby="ticket-subject">
-      <p className="text-sm text-muted-foreground">Ticket #{ticket.id}</p>
-      <h1 id="ticket-subject" className="mt-1 text-2xl font-semibold break-words">
-        {ticket.subject}
-      </h1>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Badge variant={TICKET_STATUS_BADGE[ticket.status]}>{ticket.status}</Badge>
-        {/* Chosen by the sender (inbound email `category`); null until then or the AI sets it. */}
-        {ticket.category ? (
-          <Badge variant="outline">{TICKET_CATEGORY_LABELS[ticket.category]}</Badge>
-        ) : (
-          <span className="text-sm text-muted-foreground">Uncategorized</span>
-        )}
+    <article
+      aria-labelledby="ticket-subject"
+      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start"
+    >
+      <div className="min-w-0">
+        <p className="text-sm text-muted-foreground">Ticket #{ticket.id}</p>
+        <h1 id="ticket-subject" className="mt-1 text-2xl font-semibold break-words">
+          {ticket.subject}
+        </h1>
+
+        <dl className="mt-6 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          <dt className="text-muted-foreground">From</dt>
+          <dd className="break-words">
+            {ticket.studentName ? (
+              <>
+                {ticket.studentName}{" "}
+                <span className="text-muted-foreground">&lt;{ticket.studentEmail}&gt;</span>
+              </>
+            ) : (
+              ticket.studentEmail
+            )}
+          </dd>
+          <dt className="text-muted-foreground">Received</dt>
+          <dd>{new Date(ticket.createdAt).toLocaleString()}</dd>
+          <dt className="text-muted-foreground">Last updated</dt>
+          <dd>{new Date(ticket.updatedAt).toLocaleString()}</dd>
+        </dl>
+
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Email</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {ticket.body ? (
+              // Plain text from the email, shown as text (never as HTML).
+              <p className="text-sm whitespace-pre-wrap break-words">{ticket.body}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">This email has no text.</p>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
-      <dl className="mt-6 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
-        <dt className="text-muted-foreground">From</dt>
-        <dd>
-          {ticket.studentName ? (
-            <>
-              {ticket.studentName}{" "}
-              <span className="text-muted-foreground">&lt;{ticket.studentEmail}&gt;</span>
-            </>
-          ) : (
-            ticket.studentEmail
-          )}
-        </dd>
-        <dt className="text-muted-foreground">Received</dt>
-        <dd>{new Date(ticket.createdAt).toLocaleString()}</dd>
-        <dt className="text-muted-foreground">Last updated</dt>
-        <dd>{new Date(ticket.updatedAt).toLocaleString()}</dd>
-        <dt id="ticket-assignee" className="self-center text-muted-foreground">
-          Assigned to
-        </dt>
-        <dd>
-          <AssigneeSelect ticket={ticket} />
-        </dd>
-      </dl>
-
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>Email</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {ticket.body ? (
-            // Plain text from the email, shown as text (never as HTML).
-            <p className="text-sm whitespace-pre-wrap break-words">{ticket.body}</p>
-          ) : (
-            <p className="text-sm text-muted-foreground">This email has no text.</p>
-          )}
-        </CardContent>
-      </Card>
+      <section aria-labelledby="ticket-properties">
+        <Card>
+          <CardHeader>
+            <CardTitle id="ticket-properties">Properties</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4 text-sm">
+              <div className="grid gap-1.5">
+                <dt id="ticket-status" className="text-muted-foreground">
+                  Status
+                </dt>
+                <dd>
+                  <StatusSelect ticket={ticket} />
+                </dd>
+              </div>
+              <div className="grid gap-1.5">
+                <dt id="ticket-category" className="text-muted-foreground">
+                  Category
+                </dt>
+                <dd>
+                  <CategorySelect ticket={ticket} />
+                </dd>
+              </div>
+              <div className="grid gap-1.5">
+                <dt id="ticket-assignee" className="text-muted-foreground">
+                  Assigned to
+                </dt>
+                <dd>
+                  <AssigneeSelect ticket={ticket} />
+                </dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      </section>
     </article>
   );
 }
 
-// Assigns the ticket to an admin or agent, or back to Unassigned; saves as soon as one is
-// picked. Any admin or agent can (re)assign any ticket.
-function AssigneeSelect({ ticket }: { ticket: TicketDetail }) {
+// Saves a change to the ticket (PATCH /api/tickets/:id), then shows the saved ticket and
+// refreshes the ticket list. Each select has its own, so an error shows next to its field.
+function useUpdateTicket(ticket: TicketDetail) {
   const queryClient = useQueryClient();
   const id = String(ticket.id);
-  const assignees = useQuery(assigneesQuery);
   const mutation = useMutation({
-    mutationFn: (values: AssignTicketValues) => assignTicket(id, values),
+    mutationFn: (values: UpdateTicketValues) => updateTicket(id, values),
     onSuccess: async (updated) => {
       queryClient.setQueryData(ticketQuery(id).queryKey, updated);
       await queryClient.invalidateQueries({ queryKey: ["tickets"] });
     },
   });
-
-  // "Unassigned" first, then everyone by name. The current assignee is always an option, so
-  // their name shows while the list loads.
-  const people = assignees.data ?? [];
-  const current = ticket.assignedTo;
-  const items = [
-    { value: null, label: "Unassigned" },
-    ...(current && !people.some((person) => person.id === current.id) ? [current] : []),
-    ...people,
-  ].map((item) => ("id" in item ? { value: item.id, label: item.name } : item));
-
-  function onValueChange(value: unknown) {
-    const parsed = assignTicketSchema.safeParse({ assignedToId: value ?? null });
-    if (parsed.success && parsed.data.assignedToId !== (current?.id ?? null)) {
-      mutation.mutate(parsed.data);
-    }
+  // Validates the change before sending it; an invalid value is ignored.
+  function save(values: Record<string, unknown>) {
+    const parsed = updateTicketSchema.safeParse(values);
+    if (parsed.success) mutation.mutate(parsed.data);
   }
+  return { save, isPending: mutation.isPending, isError: mutation.isError };
+}
 
+type SelectItemOption = { value: string | null; label: string };
+
+// A select in the details list, labelled by its <dt>. Saves as soon as a value is picked;
+// picking the current value does nothing.
+function TicketFieldSelect({
+  labelId,
+  items,
+  value,
+  disabled,
+  onChange,
+  errors,
+}: {
+  labelId: string;
+  items: SelectItemOption[];
+  value: string | null;
+  disabled: boolean;
+  onChange: (value: string | null) => void;
+  // Messages to show under the select, e.g. a failed save.
+  errors: (string | false)[];
+}) {
   return (
     <div>
       <Select
         items={items}
-        value={current?.id ?? null}
-        onValueChange={onValueChange}
-        disabled={assignees.isPending || mutation.isPending}
+        value={value}
+        onValueChange={(next) => {
+          const nextValue = (next as string | null) ?? null;
+          if (nextValue !== value) onChange(nextValue);
+        }}
+        disabled={disabled}
       >
-        <SelectTrigger aria-labelledby="ticket-assignee" className="w-56">
+        <SelectTrigger aria-labelledby={labelId} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {items.map((item) => (
-            <SelectItem key={item.value ?? "unassigned"} value={item.value}>
+            <SelectItem key={item.value ?? "none"} value={item.value}>
               {item.label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      {assignees.isError && (
-        <Alert variant="destructive" className="mt-2">
+      {errors.filter(Boolean).map((message) => (
+        <Alert key={String(message)} variant="destructive" className="mt-2">
           <CircleAlert />
-          <AlertDescription>Could not load the agents. Please try again.</AlertDescription>
+          <AlertDescription>{message}</AlertDescription>
         </Alert>
-      )}
-      {mutation.isError && (
-        <Alert variant="destructive" className="mt-2">
-          <CircleAlert />
-          <AlertDescription>Could not assign the ticket. Please try again.</AlertDescription>
-        </Alert>
-      )}
+      ))}
     </div>
+  );
+}
+
+const STATUS_ITEMS: SelectItemOption[] = Object.values(TicketStatus).map((status) => ({
+  value: status,
+  label: status,
+}));
+
+// "None" first: no category (the list shows it as Uncategorized).
+const CATEGORY_ITEMS: SelectItemOption[] = [
+  { value: null, label: "None" },
+  ...Object.values(TicketCategory).map((category) => ({
+    value: category,
+    label: TICKET_CATEGORY_LABELS[category],
+  })),
+];
+
+// Open / Resolved / Closed. Any admin or agent can change it.
+function StatusSelect({ ticket }: { ticket: TicketDetail }) {
+  const update = useUpdateTicket(ticket);
+  return (
+    <TicketFieldSelect
+      labelId="ticket-status"
+      items={STATUS_ITEMS}
+      value={ticket.status}
+      disabled={update.isPending}
+      onChange={(status) => update.save({ status })}
+      errors={[update.isError && "Could not change the status. Please try again."]}
+    />
+  );
+}
+
+// The sender's category (or None yet); an admin or agent can change it, or set it back to
+// None (Uncategorized).
+function CategorySelect({ ticket }: { ticket: TicketDetail }) {
+  const update = useUpdateTicket(ticket);
+  return (
+    <TicketFieldSelect
+      labelId="ticket-category"
+      items={CATEGORY_ITEMS}
+      value={ticket.category}
+      disabled={update.isPending}
+      onChange={(category) => update.save({ category })}
+      errors={[update.isError && "Could not change the category. Please try again."]}
+    />
+  );
+}
+
+// An admin or agent, or Unassigned. Any admin or agent can (re)assign any ticket.
+function AssigneeSelect({ ticket }: { ticket: TicketDetail }) {
+  const update = useUpdateTicket(ticket);
+  const assignees = useQuery(assigneesQuery);
+
+  // "Unassigned" first, then everyone by name. The current assignee is always an option, so
+  // their name shows while the list loads.
+  const people = assignees.data ?? [];
+  const current = ticket.assignedTo;
+  const items: SelectItemOption[] = [
+    { value: null, label: "Unassigned" },
+    ...(current && !people.some((person) => person.id === current.id) ? [current] : []),
+    ...people,
+  ].map((item) => ("id" in item ? { value: item.id, label: item.name } : item));
+
+  return (
+    <TicketFieldSelect
+      labelId="ticket-assignee"
+      items={items}
+      value={current?.id ?? null}
+      disabled={assignees.isPending || update.isPending}
+      onChange={(assignedToId) => update.save({ assignedToId })}
+      errors={[
+        assignees.isError && "Could not load the agents. Please try again.",
+        update.isError && "Could not assign the ticket. Please try again.",
+      ]}
+    />
   );
 }
 
 function TicketSkeleton() {
   return (
-    <div role="status" aria-label="Loading ticket">
-      <Skeleton className="h-4 w-20" />
-      <Skeleton className="mt-2 h-8 w-2/3" />
-      <div className="mt-3 flex gap-2">
-        <Skeleton className="h-5 w-14" />
-        <Skeleton className="h-5 w-28" />
+    <div
+      role="status"
+      aria-label="Loading ticket"
+      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start"
+    >
+      <div>
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="mt-2 h-8 w-2/3" />
+        <Skeleton className="mt-6 h-4 w-64" />
+        <Skeleton className="mt-3 h-4 w-48" />
+        <Skeleton className="mt-3 h-4 w-48" />
+        <Skeleton className="mt-6 h-40 w-full" />
       </div>
-      <Skeleton className="mt-6 h-4 w-64" />
-      <Skeleton className="mt-3 h-4 w-48" />
-      <Skeleton className="mt-6 h-40 w-full" />
+      <div className="grid gap-4 rounded-xl border p-4">
+        <Skeleton className="h-5 w-24" />
+        {[0, 1, 2].map((field) => (
+          <div key={field} className="grid gap-1.5">
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -50,19 +50,32 @@ export const listTicketsQuerySchema = z.object({
 
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
 
-// PATCH /api/tickets/:id { assignedToId }: assigns the ticket to an admin or agent (a user id
-// from GET /api/tickets/assignees), or null to unassign it.
-// Keep in sync with assignTicketSchema in client/src/lib/tickets.ts.
-export const assignTicketSchema = z.object({
-  assignedToId: z
-    .string({ error: "Choose an agent." })
-    .trim()
-    .min(1, { error: "Choose an agent." })
-    .max(100, { error: "Choose an agent." })
-    .nullable(),
-});
+// PATCH /api/tickets/:id { status?, category?, assignedToId? }: changes any of these; at least
+// one must be given. category null = None (Uncategorized). assignedToId is a user id from
+// GET /api/tickets/assignees, or null to unassign.
+// Keep in sync with updateTicketSchema in client/src/lib/tickets.ts.
+export const updateTicketSchema = z
+  .object({
+    status: z.enum(TicketStatus, { error: "Unknown status." }).optional(),
+    // null = None (Uncategorized).
+    category: z.enum(TicketCategory, { error: "Unknown category." }).nullable().optional(),
+    assignedToId: z
+      .string({ error: "Choose an agent." })
+      .trim()
+      .min(1, { error: "Choose an agent." })
+      .max(100, { error: "Choose an agent." })
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (changes) =>
+      changes.status !== undefined ||
+      changes.category !== undefined ||
+      changes.assignedToId !== undefined,
+    { error: "Nothing to change.", path: ["body"] },
+  );
 
-export type AssignTicketInput = z.infer<typeof assignTicketSchema>;
+export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;
 
 // GET / PATCH /api/tickets/:id. Anything but a positive whole number is treated as "not found".
 export const ticketIdParamsSchema = z.object({

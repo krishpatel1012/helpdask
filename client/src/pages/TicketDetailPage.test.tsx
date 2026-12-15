@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -60,6 +60,31 @@ function mockGet(
   });
 }
 
+// The select labelled `label` ("Status", "Category" or "Assigned to").
+function selectFor(label: string) {
+  return screen.getByRole("combobox", { name: label });
+}
+
+// Opens the select labelled `label` and picks `option`. Base UI only accepts a mouse click on
+// an option that the pointer pressed first.
+async function choose(label: string, option: string) {
+  await waitFor(() => expect(selectFor(label)).not.toHaveAttribute("data-disabled"));
+  fireEvent.click(selectFor(label));
+  const item = await screen.findByRole("option", { name: option });
+  fireEvent.pointerDown(item, { pointerType: "mouse" });
+  fireEvent.click(item);
+}
+
+// PATCH /tickets/:id succeeds with `ticket` + the sent changes, and later GETs return it too.
+function mockSave(start: TicketDetail, toTicket: (body: Record<string, unknown>) => TicketDetail) {
+  let current = start;
+  mockGet(() => current);
+  return vi.spyOn(api, "patch").mockImplementation(async (_url, body) => {
+    current = toTicket(body as Record<string, unknown>);
+    return { data: { ticket: current } } as AxiosResponse;
+  });
+}
+
 describe("TicketDetailPage", () => {
   it("requests the ticket from GET /api/tickets/:id", async () => {
     const get = mockGet(ticket);
@@ -101,27 +126,140 @@ describe("TicketDetailPage", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("shows Uncategorized for a ticket without a category", async () => {
-    mockGet({ ...ticket, category: null, studentName: null });
+  it("puts every dropdown in the Properties column, and the email in the other", async () => {
+    mockGet(ticket);
+    renderDetailPage();
+    await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+    const properties = screen.getByRole("region", { name: "Properties" });
+    expect(
+      within(properties)
+        .getAllByRole("combobox")
+        .map((select) => select.getAttribute("aria-labelledby")),
+    ).toEqual(["ticket-status", "ticket-category", "ticket-assignee"]);
+    expect(screen.getAllByRole("combobox")).toHaveLength(3);
+    expect(within(properties).queryByText(/I would like a refund/)).not.toBeInTheDocument();
+    expect(within(properties).queryByText("Riya Shah")).not.toBeInTheDocument();
+  });
+
+  it("shows only the email for a sender without a name", async () => {
+    mockGet({ ...ticket, studentName: null });
     renderDetailPage();
 
-    expect(await screen.findByText("Uncategorized")).toBeInTheDocument();
-    expect(screen.getByText("riya@example.com")).toBeInTheDocument();
+    expect(await screen.findByText("riya@example.com")).toBeInTheDocument();
+  });
+
+  describe("status", () => {
+    it("shows the status and offers Open, Resolved and Closed", async () => {
+      mockGet(ticket);
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+      expect(selectFor("Status")).toHaveTextContent("Open");
+
+      fireEvent.click(selectFor("Status"));
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual(["Open", "Resolved", "Closed"]);
+    });
+
+    it("changes the status with PATCH /api/tickets/:id", async () => {
+      const patch = mockSave(ticket, (body) => ({ ...ticket, ...body }) as TicketDetail);
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      await choose("Status", "Resolved");
+
+      expect(patch).toHaveBeenCalledWith("/tickets/7", { status: "Resolved" });
+      await waitFor(() => expect(selectFor("Status")).toHaveTextContent("Resolved"));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("does not save when the current status is picked again", async () => {
+      mockGet(ticket);
+      const patch = vi.spyOn(api, "patch");
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      await choose("Status", "Open");
+
+      expect(patch).not.toHaveBeenCalled();
+    });
+
+    it("shows an error and keeps the saved status when saving fails", async () => {
+      mockGet(ticket);
+      vi.spyOn(api, "patch").mockRejectedValue(httpError(500));
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      await choose("Status", "Closed");
+
+      expect(
+        await screen.findByText("Could not change the status. Please try again."),
+      ).toBeInTheDocument();
+      expect(selectFor("Status")).toHaveTextContent("Open");
+    });
+  });
+
+  describe("category", () => {
+    it("shows None until a category is set, and offers None and the three categories", async () => {
+      mockGet({ ...ticket, category: null });
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+      expect(selectFor("Category")).toHaveTextContent("None");
+
+      fireEvent.click(selectFor("Category"));
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual([
+        "None",
+        "General question",
+        "Technical question",
+        "Refund request",
+      ]);
+    });
+
+    it("changes the category with PATCH /api/tickets/:id", async () => {
+      const patch = mockSave(ticket, (body) => ({ ...ticket, ...body }) as TicketDetail);
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+      expect(selectFor("Category")).toHaveTextContent("Refund request");
+
+      await choose("Category", "Technical question");
+
+      expect(patch).toHaveBeenCalledWith("/tickets/7", { category: "TechnicalQuestion" });
+      await waitFor(() => expect(selectFor("Category")).toHaveTextContent("Technical question"));
+    });
+
+    it("sets the category back to None with null", async () => {
+      const patch = mockSave(ticket, (body) => ({ ...ticket, ...body }) as TicketDetail);
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      await choose("Category", "None");
+
+      expect(patch).toHaveBeenCalledWith("/tickets/7", { category: null });
+      await waitFor(() => expect(selectFor("Category")).toHaveTextContent("None"));
+    });
+
+    it("shows an error and keeps the saved category when saving fails", async () => {
+      mockGet(ticket);
+      vi.spyOn(api, "patch").mockRejectedValue(httpError(500));
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      await choose("Category", "General question");
+
+      expect(
+        await screen.findByText("Could not change the category. Please try again."),
+      ).toBeInTheDocument();
+      expect(selectFor("Category")).toHaveTextContent("Refund request");
+      // Only that field shows the error.
+      expect(screen.queryByText(/Could not change the status/)).not.toBeInTheDocument();
+    });
   });
 
   describe("assigned to", () => {
-    function assigneeSelect() {
-      return screen.getByRole("combobox", { name: "Assigned to" });
-    }
-    // Opens the select and picks `option`. Base UI only accepts a mouse click on an option
-    // that the pointer pressed first.
-    async function choose(option: string) {
-      await waitFor(() => expect(assigneeSelect()).not.toHaveAttribute("data-disabled"));
-      fireEvent.click(assigneeSelect());
-      const item = await screen.findByRole("option", { name: option });
-      fireEvent.pointerDown(item, { pointerType: "mouse" });
-      fireEvent.click(item);
-    }
+    const assigneeSelect = () => selectFor("Assigned to");
 
     it("shows Unassigned, or the assignee's name", async () => {
       mockGet({ ...ticket, assignedTo: ben });
@@ -159,7 +297,7 @@ describe("TicketDetailPage", () => {
       renderDetailPage();
       await screen.findByRole("heading", { level: 1, name: ticket.subject });
 
-      await choose("Asha Agent");
+      await choose("Assigned to", "Asha Agent");
 
       expect(patch).toHaveBeenCalledWith("/tickets/7", { assignedToId: "user-asha" });
       await waitFor(() => expect(assigneeSelect()).toHaveTextContent("Asha Agent"));
@@ -176,7 +314,7 @@ describe("TicketDetailPage", () => {
       renderDetailPage();
       await screen.findByRole("heading", { level: 1, name: ticket.subject });
 
-      await choose("Unassigned");
+      await choose("Assigned to", "Unassigned");
 
       expect(patch).toHaveBeenCalledWith("/tickets/7", { assignedToId: null });
       await waitFor(() => expect(assigneeSelect()).toHaveTextContent("Unassigned"));
@@ -188,7 +326,7 @@ describe("TicketDetailPage", () => {
       renderDetailPage();
       await screen.findByRole("heading", { level: 1, name: ticket.subject });
 
-      await choose("Asha Agent");
+      await choose("Assigned to", "Asha Agent");
 
       expect(
         await screen.findByText("Could not assign the ticket. Please try again."),
