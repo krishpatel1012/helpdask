@@ -9,7 +9,7 @@ Why now: after this phase the system works by hand, with no outside services. Th
   - [x] Server-side sorting by every list column (#, subject, student, status, received), TanStack Table headers, sort kept in the URL
   - [ ] Updated date: add the column once tickets can be changed
 - [x] Search by subject or student email (separate Subject and Sender filters; Sender matches name or email)
-- [ ] Pagination
+- [x] Pagination (server-side, 20 per page by default, 10 / 20 / 50 to choose, kept in the URL)
 - [ ] Ticket detail page: the email conversation, status and category
 - [ ] Change a ticket's status
 - [ ] Change a ticket's category by hand

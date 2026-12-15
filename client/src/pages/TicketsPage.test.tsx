@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
-import { type Ticket, TicketCategory, TicketStatus } from "../lib/tickets";
+import { type Ticket, TicketCategory, type TicketPage, TicketStatus } from "../lib/tickets";
 import { renderWithQueryClient } from "../test/render";
 import { TicketsPage } from "./TicketsPage";
 
@@ -34,11 +34,11 @@ const oldest: Ticket = {
   createdAt: "2026-12-13T09:15:00.000Z",
 };
 
-// Makes GET /api/tickets answer with `tickets`.
-function mockTickets(tickets: Ticket[]) {
+// Makes GET /api/tickets answer with `tickets`, out of `total` matching tickets.
+function mockTickets(tickets: Ticket[], total = tickets.length) {
   return vi
     .spyOn(api, "get")
-    .mockResolvedValue({ data: { tickets } } as AxiosResponse<{ tickets: Ticket[] }>);
+    .mockResolvedValue({ data: { tickets, total } } as AxiosResponse<TicketPage>);
 }
 
 // Renders the page at `route` (the sort is read from the URL).
@@ -46,7 +46,8 @@ function renderTicketsPage(route = "/tickets") {
   return renderWithQueryClient(<TicketsPage />, { route });
 }
 
-const DEFAULT_PARAMS = { sortBy: "createdAt", sortOrder: "desc" };
+const DEFAULT_PAGE = { page: 1, pageSize: 20 };
+const DEFAULT_PARAMS = { sortBy: "createdAt", sortOrder: "desc", ...DEFAULT_PAGE };
 
 // The table row that contains `text` (e.g. a ticket's subject).
 function rowWith(text: string) {
@@ -181,7 +182,7 @@ describe("TicketsPage", () => {
       fireEvent.click(within(header("Subject")).getByRole("button"));
       await waitFor(() =>
         expect(get).toHaveBeenLastCalledWith("/tickets", {
-          params: { sortBy: "subject", sortOrder: "asc" },
+          params: { sortBy: "subject", sortOrder: "asc", ...DEFAULT_PAGE },
           signal: expect.any(AbortSignal),
         }),
       );
@@ -191,7 +192,7 @@ describe("TicketsPage", () => {
       fireEvent.click(within(header("Subject")).getByRole("button"));
       await waitFor(() =>
         expect(get).toHaveBeenLastCalledWith("/tickets", {
-          params: { sortBy: "subject", sortOrder: "desc" },
+          params: { sortBy: "subject", sortOrder: "desc", ...DEFAULT_PAGE },
           signal: expect.any(AbortSignal),
         }),
       );
@@ -206,7 +207,7 @@ describe("TicketsPage", () => {
       fireEvent.click(within(header("Sender")).getByRole("button"));
       await waitFor(() =>
         expect(get).toHaveBeenLastCalledWith("/tickets", {
-          params: { sortBy: "studentEmail", sortOrder: "asc" },
+          params: { sortBy: "studentEmail", sortOrder: "asc", ...DEFAULT_PAGE },
           signal: expect.any(AbortSignal),
         }),
       );
@@ -214,7 +215,7 @@ describe("TicketsPage", () => {
       fireEvent.click(within(header("Category")).getByRole("button"));
       await waitFor(() =>
         expect(get).toHaveBeenLastCalledWith("/tickets", {
-          params: { sortBy: "category", sortOrder: "asc" },
+          params: { sortBy: "category", sortOrder: "asc", ...DEFAULT_PAGE },
           signal: expect.any(AbortSignal),
         }),
       );
@@ -222,7 +223,7 @@ describe("TicketsPage", () => {
       fireEvent.click(within(header("#")).getByRole("button"));
       await waitFor(() =>
         expect(get).toHaveBeenLastCalledWith("/tickets", {
-          params: { sortBy: "id", sortOrder: "desc" },
+          params: { sortBy: "id", sortOrder: "desc", ...DEFAULT_PAGE },
           signal: expect.any(AbortSignal),
         }),
       );
@@ -246,7 +247,7 @@ describe("TicketsPage", () => {
       await screen.findByText(newest.subject);
 
       expect(get).toHaveBeenCalledWith("/tickets", {
-        params: { sortBy: "status", sortOrder: "asc" },
+        params: { sortBy: "status", sortOrder: "asc", ...DEFAULT_PAGE },
         signal: expect.any(AbortSignal),
       });
       expect(header("Status")).toHaveAttribute("aria-sort", "ascending");
@@ -324,7 +325,7 @@ describe("TicketsPage", () => {
 
       await waitFor(() =>
         expect(get).toHaveBeenLastCalledWith("/tickets", {
-          params: { sender: "riya", sortBy: "subject", sortOrder: "asc" },
+          params: { sender: "riya", sortBy: "subject", sortOrder: "asc", ...DEFAULT_PAGE },
           signal: expect.any(AbortSignal),
         }),
       );
@@ -407,6 +408,127 @@ describe("TicketsPage", () => {
       expect(await screen.findByText("No tickets match these filters.")).toBeInTheDocument();
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       expect(subjectFilter()).toHaveValue("nothing");
+    });
+  });
+
+  describe("pagination", () => {
+    function pager() {
+      return within(screen.getByRole("navigation", { name: "Pagination" }));
+    }
+    function lastCalledWith(get: ReturnType<typeof mockTickets>, params: object) {
+      return waitFor(() =>
+        expect(get).toHaveBeenLastCalledWith("/tickets", {
+          params: { ...DEFAULT_PARAMS, ...params },
+          signal: expect.any(AbortSignal),
+        }),
+      );
+    }
+
+    it("shows one page with the buttons disabled when everything fits", async () => {
+      mockTickets([newest, middle, oldest]);
+      renderTicketsPage();
+      await screen.findByText(newest.subject);
+
+      expect(pager().getByText("Showing 1–3 of 3")).toBeInTheDocument();
+      expect(pager().getByText("Page 1 of 1")).toBeInTheDocument();
+      for (const name of ["First page", "Previous page", "Next page", "Last page"]) {
+        expect(pager().getByRole("button", { name })).toBeDisabled();
+      }
+    });
+
+    it("asks the server for the next, last and first page", async () => {
+      const get = mockTickets([newest, middle, oldest], 45);
+      renderTicketsPage();
+      await screen.findByText(newest.subject);
+      expect(pager().getByText("Page 1 of 3")).toBeInTheDocument();
+      expect(pager().getByRole("button", { name: "Previous page" })).toBeDisabled();
+
+      fireEvent.click(pager().getByRole("button", { name: "Next page" }));
+      await lastCalledWith(get, { page: 2 });
+      expect(pager().getByText("Page 2 of 3")).toBeInTheDocument();
+      expect(pager().getByText("Showing 21–40 of 45")).toBeInTheDocument();
+
+      fireEvent.click(pager().getByRole("button", { name: "Last page" }));
+      await lastCalledWith(get, { page: 3 });
+      expect(pager().getByText("Showing 41–45 of 45")).toBeInTheDocument();
+      expect(pager().getByRole("button", { name: "Next page" })).toBeDisabled();
+
+      fireEvent.click(pager().getByRole("button", { name: "First page" }));
+      await lastCalledWith(get, { page: 1 });
+    });
+
+    it("uses the page and page size from the URL", async () => {
+      const get = mockTickets([newest], 45);
+      renderTicketsPage("/tickets?page=2&pageSize=10");
+      await screen.findByText(newest.subject);
+
+      expect(get).toHaveBeenCalledWith("/tickets", {
+        params: { ...DEFAULT_PARAMS, page: 2, pageSize: 10 },
+        signal: expect.any(AbortSignal),
+      });
+      expect(pager().getByText("Page 2 of 5")).toBeInTheDocument();
+      expect(pager().getByText("Showing 11–20 of 45")).toBeInTheDocument();
+      expect(pager().getByRole("combobox", { name: "Rows per page" })).toHaveTextContent("10");
+    });
+
+    it("changes the rows per page and goes back to page 1", async () => {
+      const get = mockTickets([newest], 120);
+      renderTicketsPage("/tickets?page=3");
+      await screen.findByText(newest.subject);
+
+      fireEvent.click(pager().getByRole("combobox", { name: "Rows per page" }));
+      const option = await screen.findByRole("option", { name: "50" });
+      fireEvent.pointerDown(option, { pointerType: "mouse" });
+      fireEvent.click(option);
+
+      await lastCalledWith(get, { page: 1, pageSize: 50 });
+      expect(pager().getByText("Page 1 of 3")).toBeInTheDocument();
+    });
+
+    it("goes back to page 1 when the sort or a filter changes", async () => {
+      const get = mockTickets([newest], 45);
+      renderTicketsPage("/tickets?page=3");
+      await screen.findByText(newest.subject);
+
+      fireEvent.click(within(screen.getByRole("columnheader", { name: "Subject" })).getByRole("button"));
+      await lastCalledWith(get, { sortBy: "subject", sortOrder: "asc", page: 1 });
+
+      fireEvent.click(pager().getByRole("button", { name: "Next page" }));
+      await lastCalledWith(get, { sortBy: "subject", sortOrder: "asc", page: 2 });
+
+      fireEvent.change(screen.getByRole("searchbox", { name: "Filter by subject" }), {
+        target: { value: "refund" },
+      });
+      await lastCalledWith(get, { sortBy: "subject", sortOrder: "asc", subject: "refund", page: 1 });
+    });
+
+    it("says when a page is past the end, and lets the user go back", async () => {
+      const get = mockTickets([], 45);
+      renderTicketsPage("/tickets?page=9");
+
+      expect(await screen.findByText("No tickets on this page.")).toBeInTheDocument();
+      expect(pager().getByText("Page 9 of 3")).toBeInTheDocument();
+      fireEvent.click(pager().getByRole("button", { name: "Last page" }));
+      await lastCalledWith(get, { page: 3 });
+    });
+
+    it("ignores an invalid page or page size in the URL", async () => {
+      const get = mockTickets([newest]);
+      renderTicketsPage("/tickets?page=0&pageSize=500");
+      await screen.findByText(newest.subject);
+
+      expect(get).toHaveBeenCalledWith("/tickets", {
+        params: DEFAULT_PARAMS,
+        signal: expect.any(AbortSignal),
+      });
+    });
+
+    it("has no pagination when there are no tickets", async () => {
+      mockTickets([]);
+      renderTicketsPage();
+
+      expect(await screen.findByText("No tickets yet.")).toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: "Pagination" })).not.toBeInTheDocument();
     });
   });
 });

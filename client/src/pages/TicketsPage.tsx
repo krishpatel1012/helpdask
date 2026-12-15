@@ -4,13 +4,25 @@ import {
   columnFilteringFeature,
   createColumnHelper,
   functionalUpdate,
+  type PaginationState,
+  rowPaginationFeature,
   rowSortingFeature,
   type SortingState,
   tableFeatures,
   type Updater,
   useTable,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, CircleAlert, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  CircleAlert,
+  X,
+} from "lucide-react";
 import { useSearchParams } from "react-router";
 import { DebouncedInput } from "@/components/DebouncedInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -33,7 +45,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  DEFAULT_PAGE_SIZE,
   DEFAULT_TICKET_SORT,
+  PAGE_SIZE_OPTIONS,
   parseTicketListParams,
   TICKET_CATEGORY_LABELS,
   TICKET_FILTER_PARAMS,
@@ -70,7 +84,12 @@ const CATEGORY_OPTIONS: FilterOption[] = [
 // Stable empty array, so the table does not rebuild its rows on every render while loading.
 const NO_TICKETS: Ticket[] = [];
 
-const features = tableFeatures({ rowSortingFeature, columnFilteringFeature });
+const PAGE_SIZE_SELECT_OPTIONS: FilterOption[] = PAGE_SIZE_OPTIONS.map((size) => ({
+  label: String(size),
+  value: String(size),
+}));
+
+const features = tableFeatures({ rowSortingFeature, columnFilteringFeature, rowPaginationFeature });
 const columnHelper = createColumnHelper<typeof features, Ticket>();
 
 // Column ids are the API's sortBy values (see TICKET_SORT_FIELDS).
@@ -142,6 +161,10 @@ function toSortingState(params: TicketListParams): SortingState {
   return [{ id: params.sortBy, desc: params.sortOrder === "desc" }];
 }
 
+function toPaginationState(params: TicketListParams): PaginationState {
+  return { pageIndex: params.page - 1, pageSize: params.pageSize };
+}
+
 function toColumnFilters(params: TicketListParams): ColumnFiltersState {
   return Object.entries(FILTER_PARAM_BY_COLUMN).flatMap(([id, param]) =>
     params[param] ? [{ id, value: params[param] }] : [],
@@ -149,13 +172,16 @@ function toColumnFilters(params: TicketListParams): ColumnFiltersState {
 }
 
 export function TicketsPage() {
-  // Filters and sort live in the URL (?subject=refund&status=Open&sortBy=subject&sortOrder=asc),
-  // so reloading keeps them. The server does the filtering and sorting.
+  // Filters, sort and page live in the URL (?subject=refund&status=Open&sortBy=subject
+  // &sortOrder=asc&page=2), so reloading keeps them. The server filters, sorts and pages.
   const [searchParams, setSearchParams] = useSearchParams();
   const listParams = parseTicketListParams(searchParams);
   const sorting = toSortingState(listParams);
   const columnFilters = toColumnFilters(listParams);
-  const { data: tickets, isPending, isFetching, isError } = useQuery(ticketsQuery(listParams));
+  const pagination = toPaginationState(listParams);
+  const { data, isPending, isFetching, isError } = useQuery(ticketsQuery(listParams));
+  const tickets = data?.tickets;
+  const total = data?.total;
 
   function onSortingChange(updater: Updater<SortingState>) {
     const [next] = functionalUpdate(updater, sorting);
@@ -168,6 +194,8 @@ export function TicketsPage() {
       (params) => {
         params.set("sortBy", nextSort.sortBy);
         params.set("sortOrder", nextSort.sortOrder);
+        // A new order starts again at page 1.
+        params.delete("page");
         return params;
       },
       { replace: true },
@@ -179,6 +207,8 @@ export function TicketsPage() {
     setSearchParams(
       (params) => {
         for (const param of TICKET_FILTER_PARAMS) params.delete(param);
+        // Different filters give different pages: start again at page 1.
+        params.delete("page");
         for (const { id, value } of next) {
           const param = FILTER_PARAM_BY_COLUMN[id];
           const text = typeof value === "string" ? value.trim() : "";
@@ -190,18 +220,38 @@ export function TicketsPage() {
     );
   }
 
-  // manualSorting / manualFiltering: the server returns the rows already filtered and sorted;
-  // the table only keeps track of the active sort and filters.
+  function onPaginationChange(updater: Updater<PaginationState>) {
+    const next = functionalUpdate(updater, pagination);
+    // A new page size starts again at page 1, so the page number keeps making sense.
+    const page = next.pageSize === pagination.pageSize ? next.pageIndex + 1 : 1;
+    setSearchParams(
+      (params) => {
+        if (page > 1) params.set("page", String(page));
+        else params.delete("page");
+        if (next.pageSize !== DEFAULT_PAGE_SIZE) params.set("pageSize", String(next.pageSize));
+        else params.delete("pageSize");
+        return params;
+      },
+      { replace: true },
+    );
+  }
+
+  // manualSorting / manualFiltering / manualPagination: the server returns one page of rows,
+  // already filtered and sorted; the table only keeps track of the sort, filters and page.
   const table = useTable({
     features,
     columns,
     data: tickets ?? NO_TICKETS,
     getRowId: (ticket) => String(ticket.id),
-    state: { sorting, columnFilters },
+    state: { sorting, columnFilters, pagination },
     onSortingChange,
     onColumnFiltersChange,
+    onPaginationChange,
     manualSorting: true,
     manualFiltering: true,
+    manualPagination: true,
+    autoResetPageIndex: false,
+    rowCount: total ?? 0,
     enableMultiSort: false,
     enableSortingRemoval: false,
   });
@@ -265,12 +315,12 @@ export function TicketsPage() {
             <CircleAlert />
             <AlertDescription>Could not load the tickets. Please try again.</AlertDescription>
           </Alert>
-        ) : tickets?.length === 0 ? (
+        ) : total === 0 ? (
           <p className="text-sm text-muted-foreground">
             {filtered ? "No tickets match these filters." : "No tickets yet."}
           </p>
         ) : (
-          <Table aria-label="Tickets" aria-busy={isPending || isFetching}>
+          <Table aria-label="Tickets" aria-busy={isPending}>
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>
@@ -314,7 +364,19 @@ export function TicketsPage() {
                       ))}
                     </TableRow>
                   ))
-                : table.getRowModel().rows.map((row) => (
+                : tickets.length === 0
+                  ? // Only after the last page, e.g. an old link or fewer tickets than before.
+                    [
+                      <TableRow key="empty">
+                        <TableCell
+                          colSpan={table.getAllLeafColumns().length}
+                          className="text-muted-foreground"
+                        >
+                          No tickets on this page.
+                        </TableCell>
+                      </TableRow>,
+                    ]
+                  : table.getRowModel().rows.map((row) => (
                     <TableRow key={row.id}>
                       {row.getAllCells().map((cell) => (
                         <TableCell key={cell.id}>
@@ -325,6 +387,9 @@ export function TicketsPage() {
                   ))}
             </TableBody>
           </Table>
+        )}
+        {!isError && total !== undefined && total > 0 && (
+          <Pagination table={table} total={total} />
         )}
       </div>
     </div>
@@ -356,5 +421,93 @@ function FilterSelect({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+// Below the table: which tickets are shown, rows per page and page buttons.
+function Pagination({
+  table,
+  total,
+}: {
+  table: ReturnType<typeof useTable<typeof features, Ticket>>;
+  total: number;
+}) {
+  const { pageIndex, pageSize } = table.state.pagination;
+  const pageCount = Math.max(table.getPageCount(), 1);
+  const first = pageIndex * pageSize + 1;
+  const last = Math.min((pageIndex + 1) * pageSize, total);
+
+  return (
+    <nav
+      aria-label="Pagination"
+      className="mt-4 flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground"
+    >
+      <p aria-live="polite">
+        {first <= total ? `Showing ${first}–${last} of ${total}` : `${total} tickets`}
+      </p>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex items-center gap-2">
+          <span id="rows-per-page">Rows per page</span>
+          <Select
+            items={PAGE_SIZE_SELECT_OPTIONS}
+            value={String(pageSize)}
+            onValueChange={(value) => value && table.setPageSize(Number(value))}
+          >
+            <SelectTrigger aria-labelledby="rows-per-page" className="w-20">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PAGE_SIZE_SELECT_OPTIONS.map((option) => (
+                <SelectItem key={option.label} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <span>
+          Page {pageIndex + 1} of {pageCount}
+        </span>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="First page"
+            disabled={!table.getCanPreviousPage()}
+            onClick={() => table.firstPage()}
+          >
+            <ChevronsLeft aria-hidden />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Previous page"
+            disabled={!table.getCanPreviousPage()}
+            onClick={() => table.previousPage()}
+          >
+            <ChevronLeft aria-hidden />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Next page"
+            disabled={!table.getCanNextPage()}
+            onClick={() => table.nextPage()}
+          >
+            <ChevronRight aria-hidden />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Last page"
+            // Also enabled past the end (e.g. an old link), to get back to real tickets.
+            disabled={pageIndex === pageCount - 1}
+            onClick={() => table.lastPage()}
+          >
+            <ChevronsRight aria-hidden />
+          </Button>
+        </div>
+      </div>
+    </nav>
   );
 }

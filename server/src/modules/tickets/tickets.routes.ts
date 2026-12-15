@@ -9,8 +9,9 @@ export const ticketsRouter = Router();
 
 ticketsRouter.use(requireAuth);
 
-// GET /api/tickets?subject=&sender=&status=&sortBy=&sortOrder=: tickets filtered and sorted by the database
-// (every status, newest first by default).
+// GET /api/tickets?subject=&sender=&category=&status=&sortBy=&sortOrder=&page=&pageSize=:
+// one page of tickets, filtered and sorted by the database, plus the total number that match
+// (first 20, newest first by default).
 ticketsRouter.get("/", async (req, res) => {
   const parsed = listTicketsQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -18,5 +19,5 @@ ticketsRouter.get("/", async (req, res) => {
     return;
   }
 
-  res.json({ tickets: await listTickets(parsed.data) });
+  res.json(await listTickets(parsed.data));
 });

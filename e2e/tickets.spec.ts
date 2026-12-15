@@ -4,6 +4,9 @@ import { admin, signInByApi } from "./helpers/auth";
 import { createTicket } from "./helpers/inbound-email";
 import { expect, test } from "./helpers/test";
 
+// The largest page: more than the tickets one test run creates, so a test sees them all.
+const ALL = "pageSize=100";
+
 test.describe("GET /api/tickets", () => {
   test("returns tickets newest first", async ({ request, adminApi }) => {
     const first = await createTicket(request, { subject: "First email" });
@@ -13,8 +16,9 @@ test.describe("GET /api/tickets", () => {
     const response = await adminApi.get("/api/tickets");
 
     expect(response.status()).toBe(200);
-    const { tickets, ...rest } = await response.json();
+    const { tickets, total, ...rest } = await response.json();
     expect(rest).toEqual({});
+    expect(total).toBeGreaterThanOrEqual(3);
     // Nothing newer exists, so the three new tickets are at the top, newest first.
     expect(tickets.slice(0, 3).map((t: { id: number }) => t.id)).toEqual([
       third.id,
@@ -66,11 +70,11 @@ test.describe("GET /api/tickets", () => {
     const ours = (tickets: { id: number }[]) =>
       tickets.map((t) => t.id).filter((id) => [a.id, b.id, c.id].includes(id));
 
-    const asc = await adminApi.get("/api/tickets?sortBy=subject&sortOrder=asc");
+    const asc = await adminApi.get(`/api/tickets?sortBy=subject&sortOrder=asc&${ALL}`);
     expect(asc.status()).toBe(200);
     expect(ours((await asc.json()).tickets)).toEqual([a.id, b.id, c.id]);
 
-    const desc = await adminApi.get("/api/tickets?sortBy=subject&sortOrder=desc");
+    const desc = await adminApi.get(`/api/tickets?sortBy=subject&sortOrder=desc&${ALL}`);
     expect(ours((await desc.json()).tickets)).toEqual([c.id, b.id, a.id]);
   });
 
@@ -78,12 +82,12 @@ test.describe("GET /api/tickets", () => {
     await createTicket(request);
     await createTicket(request);
 
-    const byDate = (await (await adminApi.get("/api/tickets?sortBy=createdAt&sortOrder=asc")).json())
+    const byDate = (await (await adminApi.get(`/api/tickets?sortBy=createdAt&sortOrder=asc&${ALL}`)).json())
       .tickets as { createdAt: string }[];
     const times = byDate.map((t) => new Date(t.createdAt).getTime());
     expect(times).toEqual([...times].sort((x, y) => x - y));
 
-    const byId = (await (await adminApi.get("/api/tickets?sortBy=id&sortOrder=asc")).json())
+    const byId = (await (await adminApi.get(`/api/tickets?sortBy=id&sortOrder=asc&${ALL}`)).json())
       .tickets as { id: number }[];
     const ids = byId.map((t) => t.id);
     expect(ids).toEqual([...ids].sort((x, y) => x - y));
@@ -106,7 +110,7 @@ test.describe("GET /api/tickets", () => {
     // Tickets from emails are always Open.
     const created = await createTicket(request);
     const ids = async (query: string) => {
-      const response = await adminApi.get(`/api/tickets?${query}`);
+      const response = await adminApi.get(`/api/tickets?${query}&${ALL}`);
       expect(response.status()).toBe(200);
       return (await response.json()).tickets as { id: number; status: string }[];
     };
@@ -131,7 +135,7 @@ test.describe("GET /api/tickets", () => {
     });
     const login = await createTicket(request, { subject: `Login broken ${tag}` });
     const ids = async (query: string) => {
-      const response = await adminApi.get(`/api/tickets?${query}`);
+      const response = await adminApi.get(`/api/tickets?${query}&${ALL}`);
       expect(response.status()).toBe(200);
       return ((await response.json()).tickets as { id: number }[]).map((t) => t.id);
     };
@@ -170,7 +174,7 @@ test.describe("GET /api/tickets", () => {
     // match a category filter.
     const created = await createTicket(request);
     const tickets = async (query: string) => {
-      const response = await adminApi.get(`/api/tickets?${query}`);
+      const response = await adminApi.get(`/api/tickets?${query}&${ALL}`);
       expect(response.status()).toBe(200);
       return (await response.json()).tickets as { id: number; category: string | null }[];
     };
@@ -190,7 +194,7 @@ test.describe("GET /api/tickets", () => {
     await createTicket(request);
     const order = ["GeneralQuestion", "TechnicalQuestion", "RefundRequest", null];
     for (const sortOrder of ["asc", "desc"]) {
-      const response = await adminApi.get(`/api/tickets?sortBy=category&sortOrder=${sortOrder}`);
+      const response = await adminApi.get(`/api/tickets?sortBy=category&sortOrder=${sortOrder}&${ALL}`);
       expect(response.status()).toBe(200);
       const categories = ((await response.json()).tickets as { category: string | null }[]).map(
         (t) => t.category,
@@ -222,6 +226,51 @@ test.describe("GET /api/tickets", () => {
       error: "Invalid input",
       fields: { status: "Unknown status." },
     });
+  });
+
+  test("returns one page at a time, with the total", async ({ request, adminApi }) => {
+    // Five tickets with a unique subject, so the filter gives exactly these, newest first.
+    const tag = `paging ${Date.now()}`;
+    const created = [];
+    for (let i = 1; i <= 5; i++) created.push(await createTicket(request, { subject: `${tag} ${i}` }));
+    const newestFirst = created.map((t) => t.id).reverse();
+    const page = async (query: string) => {
+      const response = await adminApi.get(`/api/tickets?subject=${encodeURIComponent(tag)}&${query}`);
+      expect(response.status()).toBe(200);
+      const body = await response.json();
+      return { ids: (body.tickets as { id: number }[]).map((t) => t.id), total: body.total };
+    };
+
+    expect(await page("pageSize=2")).toEqual({ ids: newestFirst.slice(0, 2), total: 5 });
+    expect(await page("pageSize=2&page=2")).toEqual({ ids: newestFirst.slice(2, 4), total: 5 });
+    expect(await page("pageSize=2&page=3")).toEqual({ ids: newestFirst.slice(4), total: 5 });
+    // Past the end: no tickets, but the real total.
+    expect(await page("pageSize=2&page=4")).toEqual({ ids: [], total: 5 });
+    // Default page size is 20.
+    expect((await page("")).ids).toEqual(newestFirst);
+  });
+
+  test("defaults to 20 tickets per page", async ({ request, adminApi }) => {
+    for (let i = 0; i < 21; i++) await createTicket(request);
+
+    const { tickets, total } = await (await adminApi.get("/api/tickets")).json();
+
+    expect(tickets).toHaveLength(20);
+    expect(total).toBeGreaterThanOrEqual(21);
+  });
+
+  test("rejects an invalid page or page size with 400", async ({ adminApi }) => {
+    const response = await adminApi.get("/api/tickets?page=0&pageSize=101");
+
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid input",
+      fields: {
+        page: "Page must be a whole number of at least 1.",
+        pageSize: "Page size must be between 1 and 100.",
+      },
+    });
+    expect((await adminApi.get("/api/tickets?page=abc")).status()).toBe(400);
   });
 
   test("a logged-out visitor gets 401", async ({ request }) => {
@@ -386,6 +435,51 @@ test.describe("tickets page", () => {
     await expect(page).not.toHaveURL(/subject=|sender=|category=|status=/);
     await expect(filters.getByRole("searchbox", { name: "Filter by subject" })).toHaveValue("");
     await expect(table.getByText(other.subject)).toBeVisible();
+  });
+
+  test("pages through the tickets with the pagination buttons", async ({
+    page,
+    context,
+    request,
+  }) => {
+    const tag = `pager ${Date.now()}`;
+    const first = await createTicket(request, { subject: `${tag} one` });
+    await createTicket(request, { subject: `${tag} two` });
+    const third = await createTicket(request, { subject: `${tag} three` });
+    await signInByApi(context.request, admin);
+    // Two per page (any size from 1 to 100 works in the URL), so three tickets make two pages.
+    await page.goto(`/tickets?subject=${encodeURIComponent(tag)}&pageSize=2`);
+    const table = page.getByRole("table", { name: "Tickets" });
+    const pager = page.getByRole("navigation", { name: "Pagination" });
+
+    await expect(pager.getByText("Showing 1–2 of 3")).toBeVisible();
+    await expect(pager.getByText("Page 1 of 2")).toBeVisible();
+    await expect(table.getByRole("row").nth(1)).toContainText(third.subject);
+    await expect(pager.getByRole("button", { name: "Previous page" })).toBeDisabled();
+
+    await pager.getByRole("button", { name: "Next page" }).click();
+
+    await expect(page).toHaveURL(/page=2/);
+    await expect(pager.getByText("Showing 3–3 of 3")).toBeVisible();
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expect(table.getByRole("row").nth(1)).toContainText(first.subject);
+    await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
+
+    // Reloading keeps the page.
+    await page.reload();
+    await expect(pager.getByText("Page 2 of 2")).toBeVisible();
+
+    // Sorting starts again at page 1.
+    await table.getByRole("columnheader", { name: "Subject" }).getByRole("button").click();
+    await expect(page).not.toHaveURL(/[?&]page=/);
+    await expect(pager.getByText("Page 1 of 2")).toBeVisible();
+
+    // Choosing 10 rows per page shows all three on one page.
+    await pager.getByRole("combobox", { name: "Rows per page" }).click();
+    await page.getByRole("option", { name: "10" }).click();
+    await expect(page).toHaveURL(/pageSize=10/);
+    await expect(pager.getByText("Page 1 of 1")).toBeVisible();
+    await expect(table.getByRole("row")).toHaveCount(4);
   });
 
   test("logged-out visitors are sent to the login page", async ({ page }) => {

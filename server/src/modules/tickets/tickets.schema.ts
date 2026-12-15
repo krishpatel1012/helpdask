@@ -20,8 +20,12 @@ const searchText = z
   .transform((value) => value || undefined)
   .optional();
 
-// GET /api/tickets?subject=refund&sender=riya&category=RefundRequest&status=Open&sortBy=subject&sortOrder=asc.
-// Every filter is optional; the default is every ticket, newest first.
+export const DEFAULT_PAGE_SIZE = 20;
+export const MAX_PAGE_SIZE = 100;
+
+// GET /api/tickets?subject=refund&sender=riya&category=RefundRequest&status=Open
+//   &sortBy=subject&sortOrder=asc&page=2&pageSize=20
+// Every filter is optional; the default is the first 20 tickets, newest first.
 export const listTicketsQuerySchema = z.object({
   subject: searchText,
   // Matches the sender's name or email.
@@ -30,6 +34,18 @@ export const listTicketsQuerySchema = z.object({
   status: z.enum(TicketStatus, { error: "Unknown status." }).optional(),
   sortBy: z.enum(ticketSortFields, { error: "Unknown sort field." }).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"], { error: "Sort order must be asc or desc." }).default("desc"),
+  // 1-based. A page past the end returns no tickets (and the real total).
+  page: z.coerce
+    .number<string>({ error: "Page must be a whole number of at least 1." })
+    .int({ error: "Page must be a whole number of at least 1." })
+    .min(1, { error: "Page must be a whole number of at least 1." })
+    .default(1),
+  pageSize: z.coerce
+    .number<string>({ error: `Page size must be between 1 and ${MAX_PAGE_SIZE}.` })
+    .int({ error: `Page size must be between 1 and ${MAX_PAGE_SIZE}.` })
+    .min(1, { error: `Page size must be between 1 and ${MAX_PAGE_SIZE}.` })
+    .max(MAX_PAGE_SIZE, { error: `Page size must be between 1 and ${MAX_PAGE_SIZE}.` })
+    .default(DEFAULT_PAGE_SIZE),
 });
 
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;

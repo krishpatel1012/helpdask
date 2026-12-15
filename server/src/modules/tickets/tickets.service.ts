@@ -29,16 +29,19 @@ function sortKey(
     : { [sortBy]: sortOrder };
 }
 
-// The tickets matching every given filter, in the requested order. Text filters are
+// One page of the tickets matching every given filter, in the requested order, and how many
+// match in total. Text filters are
 // case-insensitive "contains" matches. The id breaks ties (same subject, status, or
 // creation millisecond) so the order is stable between requests.
-export function listTickets({
+export async function listTickets({
   subject,
   sender,
   category,
   status,
   sortBy,
   sortOrder,
+  page,
+  pageSize,
 }: ListTicketsQuery) {
   const where: Prisma.TicketWhereInput = {
     status,
@@ -51,9 +54,17 @@ export function listTickets({
         ]
       : undefined,
   };
-  return prisma.ticket.findMany({
-    select: ticketSelect,
-    where,
-    orderBy: sortBy === "id" ? [{ id: sortOrder }] : [sortKey(sortBy, sortOrder), { id: sortOrder }],
-  });
+  // One transaction, so the page and the total come from the same snapshot.
+  const [tickets, total] = await prisma.$transaction([
+    prisma.ticket.findMany({
+      select: ticketSelect,
+      where,
+      orderBy:
+        sortBy === "id" ? [{ id: sortOrder }] : [sortKey(sortBy, sortOrder), { id: sortOrder }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.ticket.count({ where }),
+  ]);
+  return { tickets, total };
 }

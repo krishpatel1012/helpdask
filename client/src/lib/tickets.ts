@@ -56,6 +56,12 @@ const searchText = z
   .transform((value) => value || undefined)
   .optional();
 
+// Keep in sync with DEFAULT_PAGE_SIZE / MAX_PAGE_SIZE in server/src/modules/tickets/tickets.schema.ts.
+export const DEFAULT_PAGE_SIZE = 20;
+export const MAX_PAGE_SIZE = 100;
+// The choices offered on the Tickets page.
+export const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+
 export const ticketListParamsSchema = z.object({
   subject: searchText,
   // Matches the sender's name or email.
@@ -64,6 +70,18 @@ export const ticketListParamsSchema = z.object({
   status: z.enum(TicketStatus, { error: "Unknown status." }).optional(),
   sortBy: z.enum(TICKET_SORT_FIELDS, { error: "Unknown sort field." }).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"], { error: "Sort order must be asc or desc." }).default("desc"),
+  // 1-based. A page past the end returns no tickets (and the real total).
+  page: z.coerce
+    .number<string>({ error: "Page must be a whole number of at least 1." })
+    .int({ error: "Page must be a whole number of at least 1." })
+    .min(1, { error: "Page must be a whole number of at least 1." })
+    .default(1),
+  pageSize: z.coerce
+    .number<string>({ error: `Page size must be between 1 and ${MAX_PAGE_SIZE}.` })
+    .int({ error: `Page size must be between 1 and ${MAX_PAGE_SIZE}.` })
+    .min(1, { error: `Page size must be between 1 and ${MAX_PAGE_SIZE}.` })
+    .max(MAX_PAGE_SIZE, { error: `Page size must be between 1 and ${MAX_PAGE_SIZE}.` })
+    .default(DEFAULT_PAGE_SIZE),
 });
 // A missing filter means "any".
 export type TicketListParams = z.infer<typeof ticketListParamsSchema>;
@@ -72,10 +90,12 @@ export const TICKET_FILTER_PARAMS: TicketFilterParam[] = ["subject", "sender", "
 
 export const DEFAULT_TICKET_SORT = { sortBy: "createdAt", sortOrder: "desc" } as const;
 
-// Reads the filters and sort from URL search params. An invalid value is dropped:
-// a bad filter is ignored, a bad sort falls back to newest first.
+export const DEFAULT_TICKET_PAGE = { page: 1, pageSize: DEFAULT_PAGE_SIZE } as const;
+
+// Reads the filters, sort and page from URL search params. An invalid value is dropped:
+// a bad filter is ignored, a bad sort falls back to newest first, a bad page to the default.
 export function parseTicketListParams(params: URLSearchParams): TicketListParams {
-  const result: TicketListParams = { ...DEFAULT_TICKET_SORT };
+  const result: TicketListParams = { ...DEFAULT_TICKET_SORT, ...DEFAULT_TICKET_PAGE };
   for (const key of TICKET_FILTER_PARAMS) {
     const parsed = ticketListParamsSchema.shape[key].safeParse(params.get(key) ?? undefined);
     if (parsed.success && parsed.data) Object.assign(result, { [key]: parsed.data });
@@ -85,21 +105,29 @@ export function parseTicketListParams(params: URLSearchParams): TicketListParams
     sortOrder: params.get("sortOrder") ?? undefined,
   });
   if (sort.success) Object.assign(result, sort.data);
+  for (const key of ["page", "pageSize"] as const) {
+    const value = params.get(key);
+    const parsed = ticketListParamsSchema.shape[key].safeParse(value ?? undefined);
+    if (parsed.success) result[key] = parsed.data;
+  }
   return result;
 }
 
-// The tickets matching `params`, in the order the server sorted them.
+// One page of tickets and how many match the filters in total.
+export type TicketPage = { tickets: Ticket[]; total: number };
+
+// The page of tickets matching `params`, in the order the server sorted them.
 // Rejects on a non-2xx status, and with a CanceledError when `signal` aborts.
 export async function fetchTickets(
   params: TicketListParams,
   signal: AbortSignal,
-): Promise<Ticket[]> {
-  const { data } = await api.get<{ tickets: Ticket[] }>("/tickets", { params, signal });
-  return data.tickets;
+): Promise<TicketPage> {
+  const { data } = await api.get<TicketPage>("/tickets", { params, signal });
+  return data;
 }
 
 // Use with useQuery. Invalidate ["tickets"] after creating or changing a ticket (covers every
-// filter and sort). The previous rows stay on screen while a new filter or sort loads.
+// filter, sort and page). The previous rows stay on screen while another page loads.
 export const ticketsQuery = (params: TicketListParams) =>
   queryOptions({
     queryKey: ["tickets", params],
