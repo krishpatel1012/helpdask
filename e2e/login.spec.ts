@@ -39,10 +39,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe("successful login", () => {
-  test("admin lands on the home page with the Users link", async ({ page }) => {
+  test("admin lands on the home page with the Tickets and Users links", async ({ page }) => {
     await submitLogin(page, admin);
 
     await expectHomePage(page);
+    await expect(page.getByRole("link", { name: "Tickets" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Users" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   });

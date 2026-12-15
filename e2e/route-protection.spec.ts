@@ -2,7 +2,7 @@ import { admin, expectHomePage, expectLoginPage, signInByApi } from "./helpers/a
 import { expect, test } from "./helpers/test";
 
 test.describe("logged out", () => {
-  for (const path of ["/", "/users", "/no-such-page"]) {
+  for (const path of ["/", "/users", "/tickets", "/tickets/1", "/no-such-page"]) {
     test(`${path} redirects to the login page`, async ({ page }) => {
       await page.goto(path);
 

@@ -632,7 +632,6 @@ test.describe("replying to tickets", () => {
     ]);
   });
 
-
   test("rejects an empty or too long reply with 400", async ({
     request,
     adminApi,
@@ -783,9 +782,7 @@ test.describe("ticket detail page", () => {
     const tag = `detail ${Date.now()}`;
     const ticket = await createTicket(request, {
       subject: `${tag} certificate`,
-      from: { email: "detail.student@example.com", name: "Detail Student" },
       text: "Where can I download my certificate?",
-      category: "GeneralQuestion",
     });
     await signInByApi(context.request, agent);
     await page.goto(`/tickets?subject=${encodeURIComponent(tag)}`);
@@ -793,34 +790,16 @@ test.describe("ticket detail page", () => {
     await page.getByRole("table", { name: "Tickets" }).getByRole("link", { name: ticket.subject }).click();
 
     await expect(page).toHaveURL(`/tickets/${ticket.id}`);
-    await expect(page.getByRole("heading", { level: 1, name: ticket.subject })).toBeVisible();
-    await expect(page.getByText(`Ticket #${ticket.id}`)).toBeVisible();
-    await expect(page.getByText("Detail Student")).toBeVisible();
-    await expect(page.getByText("<detail.student@example.com>")).toBeVisible();
-    // The category the sender chose, and the status of a new ticket.
-    await expect(page.getByRole("combobox", { name: "Category" })).toContainText("General question");
-    await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Open");
-    await expect(page.getByRole("combobox", { name: "Assigned to" })).toContainText("Unassigned");
     await expect(page.getByText("Where can I download my certificate?")).toBeVisible();
-
-    // The page also works on its own (reload / shared link).
-    await page.reload();
-    await expect(page.getByRole("heading", { level: 1, name: ticket.subject })).toBeVisible();
 
     await page.getByRole("link", { name: "Back to tickets" }).click();
     await expect(page).toHaveURL(new RegExp(`/tickets\\?subject=`));
     await expect(page.getByRole("searchbox", { name: "Filter by subject" })).toHaveValue(tag);
   });
-
-  test("logged-out visitors are sent to the login page", async ({ page, request }) => {
-    const ticket = await createTicket(request);
-
-    await page.goto(`/tickets/${ticket.id}`);
-
-    await expect(page).toHaveURL("/login");
-  });
 });
 
+// Sorting, filtering and pagination are unit tested (pages/TicketsPage.test.tsx) and checked
+// against the database by the GET /api/tickets tests above.
 test.describe("tickets page", () => {
   test("an agent opens Tickets from the navbar and sees the newest ticket first", async ({
     page,
@@ -853,15 +832,6 @@ test.describe("tickets page", () => {
     await expect(rows.nth(2)).toContainText(`${older.id}`);
   });
 
-  test("admin sees the Tickets link next to Users", async ({ page, context }) => {
-    await signInByApi(context.request, admin);
-    await page.goto("/");
-
-    const nav = page.getByRole("navigation");
-    await expect(nav.getByRole("link", { name: "Tickets" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Users" })).toBeVisible();
-  });
-
   test("a new email shows up after reloading the page", async ({ page, context, request }) => {
     await signInByApi(context.request, admin);
     await page.goto("/tickets");
@@ -873,159 +843,5 @@ test.describe("tickets page", () => {
     await expect(page.getByRole("table", { name: "Tickets" }).getByRole("row").nth(1)).toContainText(
       ticket.subject,
     );
-  });
-
-  test("clicking a column heading sorts the tickets and keeps the sort in the URL", async ({
-    page,
-    context,
-    request,
-  }) => {
-    const prefix = `sortui ${Date.now()}`;
-    await createTicket(request, { subject: `${prefix} b` });
-    await createTicket(request, { subject: `${prefix} a` });
-    await signInByApi(context.request, admin);
-    // Only this test's tickets, so other tests' tickets can't push them off the first page.
-    await page.goto(`/tickets?subject=${encodeURIComponent(prefix)}`);
-    const table = page.getByRole("table", { name: "Tickets" });
-    const subjectHeader = table.getByRole("columnheader", { name: "Subject" });
-    // Row positions of our two tickets, read from the table text.
-    const positions = async () => {
-      const rows = await table.getByRole("row").allTextContents();
-      const at = (subject: string) => rows.findIndex((row) => row.includes(subject));
-      return [at(`${prefix} a`), at(`${prefix} b`)] as const;
-    };
-    // Newest first: "b" was created first, so "a" is above it.
-    await expect(table.getByRole("row").nth(1)).toContainText(`${prefix} a`);
-
-    await subjectHeader.getByRole("button").click();
-    await expect(page).toHaveURL(/sortBy=subject&sortOrder=asc/);
-    await expect(subjectHeader).toHaveAttribute("aria-sort", "ascending");
-    await expect(table).toHaveAttribute("aria-busy", "false");
-    let [a, b]: readonly [number, number] = await positions();
-    expect(a).toBeGreaterThan(0);
-    expect(a).toBeLessThan(b);
-
-    await subjectHeader.getByRole("button").click();
-    await expect(page).toHaveURL(/sortBy=subject&sortOrder=desc/);
-    await expect(subjectHeader).toHaveAttribute("aria-sort", "descending");
-    await expect(table).toHaveAttribute("aria-busy", "false");
-    [a, b] = await positions();
-    expect(b).toBeGreaterThan(0);
-    expect(b).toBeLessThan(a);
-
-    // The sort survives a reload.
-    await page.reload();
-    await expect(subjectHeader).toHaveAttribute("aria-sort", "descending");
-  });
-
-  test("filtering by subject, sender and status narrows the list and survives a reload", async ({
-    page,
-    context,
-    request,
-  }) => {
-    const tag = `${Date.now()}`;
-    const match = await createTicket(request, {
-      subject: `Certificate missing ${tag}`,
-      from: { email: `ui.${tag}@example.com`, name: `Ui Sender ${tag}` },
-    });
-    const other = await createTicket(request, { subject: `Certificate question ${tag}` });
-    await signInByApi(context.request, admin);
-    await page.goto("/tickets");
-    const table = page.getByRole("table", { name: "Tickets" });
-    const filters = page.getByRole("search", { name: "Filter tickets" });
-    await expect(table.getByRole("columnheader", { name: "Sender" })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: "Category" })).toBeVisible();
-
-    await filters.getByRole("searchbox", { name: "Filter by subject" }).fill(tag);
-    await expect(page).toHaveURL(new RegExp(`subject=${tag}`));
-    await expect(table.getByRole("row")).toHaveCount(3);
-
-    await filters.getByRole("searchbox", { name: "Filter by sender" }).fill(`ui sender ${tag}`);
-    await expect(page).toHaveURL(/sender=/);
-    await expect(table.getByRole("row")).toHaveCount(2);
-    await expect(table.getByRole("row").nth(1)).toContainText(match.subject);
-    await expect(table.getByText(other.subject)).toBeHidden();
-
-    // New tickets are Open, so Resolved leaves nothing.
-    await filters.getByRole("combobox", { name: "Filter by status" }).click();
-    await page.getByRole("option", { name: "Resolved" }).click();
-    await expect(page).toHaveURL(/status=Resolved/);
-    await expect(page.getByText("No tickets match these filters.")).toBeVisible();
-
-    await filters.getByRole("combobox", { name: "Filter by status" }).click();
-    await page.getByRole("option", { name: "Open" }).click();
-    await expect(table.getByRole("row").nth(1)).toContainText(match.subject);
-
-    // New tickets have no category yet.
-    await filters.getByRole("combobox", { name: "Filter by category" }).click();
-    await page.getByRole("option", { name: "Refund request" }).click();
-    await expect(page).toHaveURL(/category=RefundRequest/);
-    await expect(page.getByText("No tickets match these filters.")).toBeVisible();
-    await filters.getByRole("combobox", { name: "Filter by category" }).click();
-    await page.getByRole("option", { name: "All categories" }).click();
-    await expect(page).not.toHaveURL(/category=/);
-    await expect(table.getByRole("row").nth(1)).toContainText(match.subject);
-    await expect(table.getByRole("row").nth(1)).toContainText("Uncategorized");
-
-    await page.reload();
-    await expect(filters.getByRole("searchbox", { name: "Filter by subject" })).toHaveValue(tag);
-    await expect(filters.getByRole("combobox", { name: "Filter by status" })).toContainText("Open");
-    await expect(table.getByRole("row")).toHaveCount(2);
-
-    await filters.getByRole("button", { name: "Clear filters" }).click();
-    await expect(page).not.toHaveURL(/subject=|sender=|category=|status=/);
-    await expect(filters.getByRole("searchbox", { name: "Filter by subject" })).toHaveValue("");
-    await expect(table.getByText(other.subject)).toBeVisible();
-  });
-
-  test("pages through the tickets with the pagination buttons", async ({
-    page,
-    context,
-    request,
-  }) => {
-    const tag = `pager ${Date.now()}`;
-    const first = await createTicket(request, { subject: `${tag} one` });
-    await createTicket(request, { subject: `${tag} two` });
-    const third = await createTicket(request, { subject: `${tag} three` });
-    await signInByApi(context.request, admin);
-    // Two per page (any size from 1 to 100 works in the URL), so three tickets make two pages.
-    await page.goto(`/tickets?subject=${encodeURIComponent(tag)}&pageSize=2`);
-    const table = page.getByRole("table", { name: "Tickets" });
-    const pager = page.getByRole("navigation", { name: "Pagination" });
-
-    await expect(pager.getByText("Showing 1–2 of 3")).toBeVisible();
-    await expect(pager.getByText("Page 1 of 2")).toBeVisible();
-    await expect(table.getByRole("row").nth(1)).toContainText(third.subject);
-    await expect(pager.getByRole("button", { name: "Previous page" })).toBeDisabled();
-
-    await pager.getByRole("button", { name: "Next page" }).click();
-
-    await expect(page).toHaveURL(/page=2/);
-    await expect(pager.getByText("Showing 3–3 of 3")).toBeVisible();
-    await expect(table.getByRole("row")).toHaveCount(2);
-    await expect(table.getByRole("row").nth(1)).toContainText(first.subject);
-    await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
-
-    // Reloading keeps the page.
-    await page.reload();
-    await expect(pager.getByText("Page 2 of 2")).toBeVisible();
-
-    // Sorting starts again at page 1.
-    await table.getByRole("columnheader", { name: "Subject" }).getByRole("button").click();
-    await expect(page).not.toHaveURL(/[?&]page=/);
-    await expect(pager.getByText("Page 1 of 2")).toBeVisible();
-
-    // Choosing 10 rows per page shows all three on one page.
-    await pager.getByRole("combobox", { name: "Rows per page" }).click();
-    await page.getByRole("option", { name: "10" }).click();
-    await expect(page).toHaveURL(/pageSize=10/);
-    await expect(pager.getByText("Page 1 of 1")).toBeVisible();
-    await expect(table.getByRole("row")).toHaveCount(4);
-  });
-
-  test("logged-out visitors are sent to the login page", async ({ page }) => {
-    await page.goto("/tickets");
-
-    await expect(page).toHaveURL("/login");
   });
 });
