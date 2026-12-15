@@ -683,7 +683,9 @@ test.describe("replying to tickets", () => {
 });
 
 test.describe("ticket detail page", () => {
-  test("an agent sends replies; the thread stays after a reload", async ({
+  // The form, thread and their checks are unit tested (components/TicketReplies.test.tsx);
+  // this covers the real round trip: the reply is saved and comes back after a reload.
+  test("an agent's reply is saved and stays after a reload", async ({
     page,
     context,
     request,
@@ -692,30 +694,15 @@ test.describe("ticket detail page", () => {
     const ticket = await createTicket(request);
     await signInByApi(context.request, agent);
     await page.goto(`/tickets/${ticket.id}`);
-    const box = page.getByRole("textbox", { name: "Your reply" });
-    await expect(page.getByText("No replies yet.")).toBeVisible();
 
-    // An empty reply is not sent.
+    await page.getByRole("textbox", { name: "Your reply" }).fill("We are looking into it.");
     await page.getByRole("button", { name: "Send reply" }).click();
-    await expect(page.getByText("Write a reply.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Replies (1)" })).toBeVisible();
 
-    await box.fill("We are looking into it.");
-    await page.getByRole("button", { name: "Send reply" }).click();
+    await page.reload();
     const thread = page.getByRole("region", { name: "Replies (1)" });
     await expect(thread).toContainText("We are looking into it.");
     await expect(thread).toContainText(agent.name);
-    await expect(box).toHaveValue("");
-
-    await box.fill("Refund done.");
-    await page.getByRole("button", { name: "Send reply" }).click();
-    await expect(page.getByRole("region", { name: "Replies (2)" })).toContainText("Refund done.");
-    // Replying does not change the status.
-    await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Open");
-
-    await page.reload();
-    const items = page.getByRole("region", { name: "Replies (2)" }).getByRole("listitem");
-    await expect(items.nth(0)).toContainText("We are looking into it.");
-    await expect(items.nth(1)).toContainText("Refund done.");
   });
 
   test("an agent changes the status and category; they stay after a reload", async ({
@@ -823,14 +810,6 @@ test.describe("ticket detail page", () => {
     await page.getByRole("link", { name: "Back to tickets" }).click();
     await expect(page).toHaveURL(new RegExp(`/tickets\\?subject=`));
     await expect(page.getByRole("searchbox", { name: "Filter by subject" })).toHaveValue(tag);
-  });
-
-  test("an unknown ticket shows Ticket not found", async ({ page, context }) => {
-    await signInByApi(context.request, admin);
-
-    await page.goto("/tickets/2000000000");
-
-    await expect(page.getByText("Ticket not found.")).toBeVisible();
   });
 
   test("logged-out visitors are sent to the login page", async ({ page, request }) => {

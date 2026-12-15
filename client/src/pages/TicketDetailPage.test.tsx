@@ -351,6 +351,7 @@ describe("TicketDetailPage", () => {
     });
   });
 
+  // The thread and form themselves are tested in components/TicketReplies.test.tsx.
   describe("replies", () => {
     const replyFrom = (author: Assignee | null, id: number, body: string): TicketReply => ({
       id,
@@ -359,97 +360,107 @@ describe("TicketDetailPage", () => {
       createdAt: `2026-12-15T1${id}:00:00.000Z`,
     });
 
-    const replyBox = () => screen.getByRole("textbox", { name: "Your reply" });
+    it("shows the thread and the reply form below the email, outside Properties", async () => {
+      mockGet({ ...ticket, replies: [replyFrom(asha, 1, "First answer")] });
+      renderDetailPage();
 
-    // POST /tickets/:id/replies adds the reply; GETs return the result.
-    function mockReply(start: TicketDetail) {
-      let current = start;
+      const thread = await screen.findByRole("region", { name: "Replies (1)" });
+      expect(within(thread).getByText("First answer")).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Your reply" })).toBeInTheDocument();
+      const properties = screen.getByRole("region", { name: "Properties" });
+      expect(within(properties).queryByText("First answer")).not.toBeInTheDocument();
+      expect(within(properties).queryByRole("textbox")).not.toBeInTheDocument();
+      // The email comes before the thread.
+      const email = screen.getByText(/I would like a refund\./);
+      expect(email.compareDocumentPosition(thread) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("a sent reply appears in the thread; the status and last updated time refresh", async () => {
+      let current = ticket;
       mockGet(() => current);
-      return vi.spyOn(api, "post").mockImplementation(async (_url, body) => {
-        const values = body as { body: string };
+      const post = vi.spyOn(api, "post").mockImplementation(async () => {
         current = {
           ...current,
-          replies: [...current.replies, replyFrom(asha, current.replies.length + 1, values.body)],
+          updatedAt: "2026-12-15T12:00:00.000Z",
+          replies: [replyFrom(asha, 1, "We have refunded you.")],
         };
         return { data: { ticket: current } } as AxiosResponse;
       });
-    }
-
-    it("says there are no replies yet", async () => {
-      mockGet(ticket);
       renderDetailPage();
+      await screen.findByRole("region", { name: "Replies (0)" });
 
-      const thread = await screen.findByRole("region", { name: "Replies (0)" });
-      expect(within(thread).getByText("No replies yet.")).toBeInTheDocument();
-    });
-
-    it("shows the thread below the email, oldest first, as text", async () => {
-      mockGet({
-        ...ticket,
-        replies: [
-          replyFrom(asha, 1, "First answer\n<b>not html</b>"),
-          replyFrom(null, 2, "Second answer"),
-        ],
+      fireEvent.change(screen.getByRole("textbox", { name: "Your reply" }), {
+        target: { value: "We have refunded you." },
       });
-      renderDetailPage();
-
-      const thread = await screen.findByRole("region", { name: "Replies (2)" });
-      const items = within(thread).getAllByRole("listitem");
-      expect(items).toHaveLength(2);
-      expect(items[0]).toHaveTextContent("Asha Agent");
-      expect(items[0]).toHaveTextContent("First answer <b>not html</b>");
-      expect(items[1]).toHaveTextContent("Deleted user");
-      expect(items[1]).toHaveTextContent("Second answer");
-      expect(thread.querySelector("b")).toBeNull();
-    });
-
-    it("asks for a reply instead of sending an empty one", async () => {
-      const post = vi.spyOn(api, "post");
-      mockGet(ticket);
-      renderDetailPage();
-      await screen.findByRole("heading", { level: 1, name: ticket.subject });
-
-      fireEvent.change(replyBox(), { target: { value: "   " } });
-      fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
-
-      expect(await screen.findByText("Write a reply.")).toBeInTheDocument();
-      expect(post).not.toHaveBeenCalled();
-    });
-
-    it("sends a reply, clears the box and shows it in the thread", async () => {
-      const post = mockReply(ticket);
-      renderDetailPage();
-      await screen.findByRole("heading", { level: 1, name: ticket.subject });
-
-      fireEvent.change(replyBox(), { target: { value: "  We have refunded you.  " } });
       fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
 
       const thread = await screen.findByRole("region", { name: "Replies (1)" });
       expect(within(thread).getByText("We have refunded you.")).toBeInTheDocument();
-      expect(post).toHaveBeenCalledWith("/tickets/7/replies", {
-        body: "We have refunded you.",
-      });
-      await waitFor(() => expect(replyBox()).toHaveValue(""));
-      // Replying does not change the status, and there is only one button.
+      expect(within(thread).getByText("Asha Agent")).toBeInTheDocument();
+      expect(post).toHaveBeenCalledWith("/tickets/7/replies", { body: "We have refunded you." });
+      expect(
+        screen.getByText(new Date("2026-12-15T12:00:00.000Z").toLocaleString()),
+      ).toBeInTheDocument();
+      // Replying does not change the status, and there is no "Send and resolve".
       expect(selectFor("Status")).toHaveTextContent("Open");
       expect(screen.queryByRole("button", { name: "Send and resolve" })).toBeNull();
     });
+  });
 
+  it("shows when the ticket was received", async () => {
+    mockGet(ticket);
+    renderDetailPage();
+    await screen.findByRole("heading", { level: 1, name: ticket.subject });
 
-    it("shows an error and keeps the text when sending fails", async () => {
-      mockGet(ticket);
-      vi.spyOn(api, "post").mockRejectedValue(httpError(500));
-      renderDetailPage();
-      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+    expect(screen.getByText("Received")).toBeInTheDocument();
+    expect(screen.getByText(new Date(ticket.createdAt).toLocaleString())).toBeInTheDocument();
+  });
 
-      fireEvent.change(replyBox(), { target: { value: "Please wait." } });
-      fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+  it("says so when the email has no text", async () => {
+    mockGet({ ...ticket, body: "" });
+    renderDetailPage();
 
-      expect(
-        await screen.findByText("Could not send the reply. Please try again."),
-      ).toBeInTheDocument();
-      expect(replyBox()).toHaveValue("Please wait.");
-    });
+    expect(await screen.findByText("This email has no text.")).toBeInTheDocument();
+  });
+
+  it("Back to tickets returns to the list with the filters it came from", async () => {
+    mockGet(ticket);
+    renderWithQueryClient(
+      <Routes>
+        <Route path="/tickets/:id" element={<TicketDetailPage />} />
+      </Routes>,
+      { route: { pathname: "/tickets/7", state: { from: "?status=Open&page=2" } } },
+    );
+    await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+    expect(screen.getByRole("link", { name: "Back to tickets" })).toHaveAttribute(
+      "href",
+      "/tickets?status=Open&page=2",
+    );
+  });
+
+  it("Back to tickets ignores state that is not a search string", async () => {
+    mockGet(ticket);
+    renderWithQueryClient(
+      <Routes>
+        <Route path="/tickets/:id" element={<TicketDetailPage />} />
+      </Routes>,
+      { route: { pathname: "/tickets/7", state: { from: 5 } } },
+    );
+    await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+    expect(screen.getByRole("link", { name: "Back to tickets" })).toHaveAttribute(
+      "href",
+      "/tickets",
+    );
+  });
+
+  it("asks for the ticket id from the URL, encoded", async () => {
+    const get = mockGet(httpError(404));
+    renderDetailPage("/tickets/abc%20def");
+
+    expect(await screen.findByText("Ticket not found.")).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith("/tickets/abc%20def", { signal: expect.any(AbortSignal) });
   });
 
   it("says the ticket was not found on a 404", async () => {

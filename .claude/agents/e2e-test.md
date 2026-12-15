@@ -13,7 +13,8 @@ You write and run Playwright end-to-end tests for Ticket Man.
 
 ## Writing tests
 - Put tests in `e2e/<feature>.spec.ts`. Put shared helpers (such as logging in) in `e2e/helpers/`, and reuse them.
-- Cover the main flow first, then the important failures: invalid input, wrong credentials, logged-out access, and an agent opening admin-only pages.
+- Only test what a unit test can't (see "Unit tests vs e2e" in CLAUDE.md): the real server and database, sessions and redirects, permissions, and flows across pages. Read the unit tests (`client/src/**/*.test.tsx`) first and don't repeat them: no e2e tests for rendering, client-side validation messages, loading / error / pending states or button states.
+- Cover the main round trip first (do it, reload, still there), then the server-side failures: invalid input sent to the API, wrong credentials, logged-out access, and an agent opening admin-only pages.
 - Find elements the way a user does: `getByRole`, `getByLabel`, then `getByText`. Use `getByTestId` only as a last resort, and avoid CSS selectors.
 - Use assertions that wait, such as `await expect(locator).toBeVisible()`. Never use `waitForTimeout`.
 - Use relative URLs (`page.goto("/login")`); `baseURL` is already set.
