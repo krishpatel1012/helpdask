@@ -95,3 +95,8 @@ export const createReplySchema = z.object({
 });
 
 export type CreateReplyInput = z.infer<typeof createReplySchema>;
+
+// POST /api/tickets/:id/replies/polish { body }: the draft to improve, same rules as a reply.
+export const polishReplySchema = createReplySchema;
+
+export type PolishReplyInput = z.infer<typeof polishReplySchema>;

@@ -248,3 +248,13 @@ export async function addReply(id: string, values: CreateReplyValues): Promise<T
   );
   return data.ticket;
 }
+
+// POST /api/tickets/:id/replies/polish: the AI's improved version of a draft reply (validated
+// with createReplySchema; the server uses the same rules). Nothing is saved.
+export async function polishReply(id: string, values: CreateReplyValues): Promise<string> {
+  const { data } = await api.post<{ body: string }>(
+    `/tickets/${encodeURIComponent(id)}/replies/polish`,
+    values,
+  );
+  return data.body;
+}

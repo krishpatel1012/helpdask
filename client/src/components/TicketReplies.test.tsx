@@ -102,6 +102,7 @@ describe("TicketReplies", () => {
 describe("ReplyForm", () => {
   const replyBox = () => screen.getByRole("textbox", { name: "Your reply" });
   const sendButton = () => screen.getByRole("button", { name: "Send reply" });
+  const polishButton = () => screen.getByRole("button", { name: "Polish" });
 
   function type(text: string) {
     fireEvent.change(replyBox(), { target: { value: text } });
@@ -118,13 +119,15 @@ describe("ReplyForm", () => {
     return queryClient;
   }
 
-  it("starts with an empty, labelled reply box and one Send reply button", () => {
+  it("starts with an empty, labelled reply box, then disabled Polish and Send reply buttons", () => {
     renderWithQueryClient(<ReplyForm ticketId={7} />);
 
     expect(replyBox()).toHaveValue("");
     expect(replyBox()).not.toHaveAttribute("aria-invalid", "true");
-    expect(screen.getAllByRole("button")).toEqual([sendButton()]);
-    expect(sendButton()).toBeEnabled();
+    expect(screen.getAllByRole("button")).toEqual([polishButton(), sendButton()]);
+    expect(polishButton()).toHaveAttribute("type", "button");
+    expect(polishButton()).toBeDisabled();
+    expect(sendButton()).toBeDisabled();
   });
 
   it("does not show an error when the empty box loses focus", () => {
@@ -136,19 +139,28 @@ describe("ReplyForm", () => {
     expect(screen.queryByText("Write a reply.")).not.toBeInTheDocument();
   });
 
-  it.each([
-    ["empty", ""],
-    ["only spaces and new lines", "  \n  "],
-  ])("asks for a reply instead of sending one that is %s", async (_case, text) => {
+  it("enables Polish and Send reply once there is text, and disables them when the box is cleared", () => {
+    renderWithQueryClient(<ReplyForm ticketId={7} />);
+
+    type("Thanks");
+    expect(polishButton()).toBeEnabled();
+    expect(sendButton()).toBeEnabled();
+
+    type("");
+    expect(polishButton()).toBeDisabled();
+    expect(sendButton()).toBeDisabled();
+  });
+
+  it("keeps Polish and Send reply disabled when the box has only spaces and new lines", () => {
     const post = vi.spyOn(api, "post");
     renderWithQueryClient(<ReplyForm ticketId={7} />);
 
-    type(text);
+    type("  \n  ");
+    fireEvent.click(polishButton());
     fireEvent.click(sendButton());
 
-    expect(await screen.findByText("Write a reply.")).toBeInTheDocument();
-    expect(replyBox()).toHaveAttribute("aria-invalid", "true");
-    expect(replyBox()).toHaveAttribute("aria-describedby", "reply-body-error");
+    expect(polishButton()).toBeDisabled();
+    expect(sendButton()).toBeDisabled();
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -165,14 +177,19 @@ describe("ReplyForm", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("clears the error as soon as a reply is typed", async () => {
+  it("clears the error as soon as the reply is fixed", async () => {
     renderWithQueryClient(<ReplyForm ticketId={7} />);
+    type("x".repeat(10_001));
     fireEvent.click(sendButton());
-    await screen.findByText("Write a reply.");
+    await screen.findByText("Reply must be at most 10,000 characters.");
 
     type("Thanks");
 
-    await waitFor(() => expect(screen.queryByText("Write a reply.")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Reply must be at most 10,000 characters."),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it("sends the trimmed reply to POST /api/tickets/:id/replies", async () => {
@@ -213,7 +230,8 @@ describe("ReplyForm", () => {
     await waitFor(() => expect(replyBox()).toHaveValue(""));
     expect(queryClient.getQueryData(ticketQuery("7").queryKey)).toEqual(updated);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tickets"] });
-    expect(sendButton()).toBeEnabled();
+    // The box is empty again, so there is nothing to send.
+    expect(sendButton()).toBeDisabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -252,5 +270,86 @@ describe("ReplyForm", () => {
     fireEvent.click(sendButton());
 
     await waitFor(() => expect(post).toHaveBeenCalledWith("/tickets/42/replies", { body: "Hi" }));
+  });
+
+  describe("Polish", () => {
+    it("shows the error and the field's error state for a draft over 10,000 characters", async () => {
+      const post = vi.spyOn(api, "post");
+      renderWithQueryClient(<ReplyForm ticketId={7} />);
+
+      type("x".repeat(10_001));
+      fireEvent.click(polishButton());
+
+      expect(
+        await screen.findByText("Reply must be at most 10,000 characters."),
+      ).toBeInTheDocument();
+      expect(replyBox()).toHaveAttribute("aria-invalid", "true");
+      expect(replyBox()).toHaveAttribute("aria-describedby", "reply-body-error");
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it("sends the trimmed draft to POST /api/tickets/:id/replies/polish and puts the result in the box", async () => {
+      const post = vi
+        .spyOn(api, "post")
+        .mockResolvedValue({ data: { body: "Hello Riya,\n\nWe have refunded you." } } as AxiosResponse);
+      renderWithQueryClient(<ReplyForm ticketId={7} />);
+
+      type("  refund done ok  ");
+      fireEvent.click(polishButton());
+
+      await waitFor(() => expect(replyBox()).toHaveValue("Hello Riya,\n\nWe have refunded you."));
+      expect(post).toHaveBeenCalledWith("/tickets/7/replies/polish", { body: "refund done ok" });
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(polishButton()).toBeEnabled();
+      expect(sendButton()).toBeEnabled();
+    });
+
+    it('locks the box and both buttons and shows "Polishing..." while it waits', async () => {
+      vi.spyOn(api, "post").mockReturnValue(new Promise(() => {}));
+      renderWithQueryClient(<ReplyForm ticketId={7} />);
+
+      type("refund done");
+      fireEvent.click(polishButton());
+
+      expect(await screen.findByRole("button", { name: "Polishing..." })).toBeDisabled();
+      expect(sendButton()).toBeDisabled();
+      expect(replyBox()).toHaveAttribute("readonly");
+    });
+
+    it("shows an error and keeps the draft when polishing fails", async () => {
+      vi.spyOn(api, "post").mockRejectedValue(httpError(503));
+      renderWithQueryClient(<ReplyForm ticketId={7} />);
+
+      type("refund done");
+      fireEvent.click(polishButton());
+
+      expect(
+        await screen.findByText(
+          "The AI is busy right now. Try again in a minute, or send your reply as it is.",
+        ),
+      ).toBeInTheDocument();
+      expect(replyBox()).toHaveValue("refund done");
+      expect(polishButton()).toBeEnabled();
+      expect(sendButton()).toBeEnabled();
+    });
+
+    it("does not send the reply: the agent sends the polished text with Send reply", async () => {
+      const post = vi
+        .spyOn(api, "post")
+        .mockResolvedValueOnce({ data: { body: "We have refunded you." } } as AxiosResponse)
+        .mockResolvedValueOnce({ data: { ticket } } as AxiosResponse);
+      renderWithQueryClient(<ReplyForm ticketId={7} />);
+
+      type("refund done");
+      fireEvent.click(polishButton());
+      await waitFor(() => expect(replyBox()).toHaveValue("We have refunded you."));
+      expect(post).not.toHaveBeenCalledWith("/tickets/7/replies", expect.anything());
+
+      fireEvent.click(sendButton());
+
+      await waitFor(() =>
+        expect(post).toHaveBeenCalledWith("/tickets/7/replies", { body: "We have refunded you." }),
+      );
+    });
   });
 });

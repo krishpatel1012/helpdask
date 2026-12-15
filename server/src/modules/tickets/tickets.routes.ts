@@ -1,9 +1,11 @@
 import { Router } from "express";
+import { AiUnavailableError } from "../../lib/ai";
 import { invalidInput } from "../../lib/validation";
 import { requireAuth } from "../../middleware/require-auth";
 import {
   createReplySchema,
   listTicketsQuerySchema,
+  polishReplySchema,
   ticketIdParamsSchema,
   updateTicketSchema,
 } from "./tickets.schema";
@@ -16,6 +18,7 @@ import {
   TicketNotFoundError,
   updateTicket,
 } from "./tickets.service";
+import { polishReply } from "./polish-reply.service";
 
 // Mounted at /api/tickets. Admins and agents both handle tickets.
 export const ticketsRouter = Router();
@@ -111,5 +114,33 @@ ticketsRouter.post("/:id/replies", async (req, res) => {
       return;
     }
     throw error;
+  }
+});
+
+// POST /api/tickets/:id/replies/polish { body }: asks the AI (Groq) to improve the
+// agent's draft and returns { body } with the polished text, signed with the agent's name. Nothing is saved: the agent
+// reviews it in the reply box and sends it. 503 when the AI is not set up or fails.
+ticketsRouter.post("/:id/replies/polish", async (req, res) => {
+  const params = ticketIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    res.status(404).json({ error: "Ticket not found." });
+    return;
+  }
+  const parsed = polishReplySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json(invalidInput(parsed.error));
+    return;
+  }
+
+  try {
+    res.json({ body: await polishReply(params.data.id, res.locals.user.name, parsed.data) });
+  } catch (error) {
+    if (error instanceof TicketNotFoundError) {
+      res.status(404).json({ error: error.message });
+    } else if (error instanceof AiUnavailableError) {
+      res.status(503).json({ error: error.message });
+    } else {
+      throw error;
+    }
   }
 });

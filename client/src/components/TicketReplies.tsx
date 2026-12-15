@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { CircleAlert, Sparkles } from "lucide-react";
+import { useForm, useWatch } from "react-hook-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import {
   addReply,
   type CreateReplyValues,
   createReplySchema,
+  polishReply,
   type TicketReply,
   ticketQuery,
 } from "../lib/tickets";
@@ -62,8 +63,10 @@ export function ReplyForm({ ticketId }: { ticketId: number }) {
   const id = String(ticketId);
   const {
     register,
+    control,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(createReplySchema),
@@ -80,10 +83,23 @@ export function ReplyForm({ ticketId }: { ticketId: number }) {
       await queryClient.invalidateQueries({ queryKey: ["tickets"] });
     },
   });
+  // The AI rewrites the draft in the box; the agent reads it and sends it (or edits it first).
+  const polish = useMutation({
+    mutationFn: (values: CreateReplyValues) => polishReply(id, values),
+    onSuccess: (polished) => {
+      setValue("body", polished, { shouldValidate: true, shouldDirty: true });
+    },
+  });
+  const busy = mutation.isPending || polish.isPending;
+  // Nothing to polish or send until the box has some text (spaces and new lines don't count).
+  const isEmpty = !useWatch({ control, name: "body" }).trim();
 
   return (
     <form
-      onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      onSubmit={handleSubmit((values) => {
+        polish.reset();
+        mutation.mutate(values);
+      })}
       noValidate
       className="mt-6 grid gap-3"
     >
@@ -93,20 +109,42 @@ export function ReplyForm({ ticketId }: { ticketId: number }) {
           id="reply-body"
           rows={5}
           className="min-h-28"
+          readOnly={polish.isPending}
           aria-invalid={!!errors.body}
           aria-describedby={errors.body ? "reply-body-error" : undefined}
           {...register("body")}
         />
         <FieldError id="reply-body-error" errors={[errors.body]} />
       </Field>
+      {polish.isError && (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription>
+            {/* Keep in sync with AiUnavailableError in server/src/lib/ai.ts. */}
+            The AI is busy right now. Try again in a minute, or send your reply as it is.
+          </AlertDescription>
+        </Alert>
+      )}
       {mutation.isError && (
         <Alert variant="destructive">
           <CircleAlert />
           <AlertDescription>Could not send the reply. Please try again.</AlertDescription>
         </Alert>
       )}
-      <div>
-        <Button type="submit" disabled={mutation.isPending}>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy || isEmpty}
+          onClick={handleSubmit((values) => {
+            mutation.reset();
+            polish.mutate(values);
+          })}
+        >
+          <Sparkles />
+          {polish.isPending ? "Polishing..." : "Polish"}
+        </Button>
+        <Button type="submit" disabled={busy || isEmpty}>
           {mutation.isPending ? "Sending..." : "Send reply"}
         </Button>
       </div>
