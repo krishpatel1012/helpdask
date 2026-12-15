@@ -257,9 +257,6 @@ export function TicketsPage() {
   return (
     <div>
       <h1 className="text-2xl font-semibold">Tickets</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Support emails. Filter them below, or click a column heading to sort.
-      </p>
 
       <search aria-label="Filter tickets" className="mt-6 flex flex-wrap items-center gap-2">
         <DebouncedInput

@@ -88,7 +88,6 @@ describe("TicketsPage", () => {
     const table = await screen.findByRole("table", { name: "Tickets" });
     await within(table).findByText(newest.subject);
     expect(table).toHaveAttribute("aria-busy", "false");
-    expect(screen.getByText("Support emails. Filter them below, or click a column heading to sort.")).toBeInTheDocument();
 
     const headers = within(table).getAllByRole("columnheader").map((th) => th.textContent);
     expect(headers).toEqual(["#", "Subject", "Sender", "Category", "Status", "Received"]);
