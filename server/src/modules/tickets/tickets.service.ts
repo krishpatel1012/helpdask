@@ -80,6 +80,10 @@ export async function updateTicket(
     const ticket = await tx.ticket.findUnique({ where: { id }, select: { id: true } });
     if (!ticket) throw new TicketNotFoundError();
     if (assignedToId) {
+      // Lock the user row until this transaction ends, so deleteUser can't mark them deleted
+      // between the check below and the update: a delete running now finishes first (and the
+      // check then sees deletedAt), and a later delete waits and then unassigns this ticket.
+      await tx.$queryRaw`SELECT 1 FROM "user" WHERE id = ${assignedToId} FOR SHARE`;
       const assignee = await tx.user.findFirst({
         where: { id: assignedToId, ...assignableUser },
         select: { id: true },
