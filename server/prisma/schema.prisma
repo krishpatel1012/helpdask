@@ -23,6 +23,8 @@ model User {
   accounts        Account[]
   // Tickets this admin or agent is assigned to handle.
   assignedTickets Ticket[]
+  // Replies this admin or agent wrote on tickets.
+  replies         Reply[]
 
   role       String?
   banned     Boolean?  @default(false)
@@ -116,6 +118,8 @@ model Ticket {
   // deleted (soft delete in users.service.ts; SetNull for a real delete).
   assignedToId String?
   assignedTo   User?           @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  // Answers from admins and agents, oldest first on the detail page.
+  replies      Reply[]
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
@@ -124,4 +128,22 @@ model Ticket {
   @@index([assignedToId])
   @@index([createdAt])
   @@map("ticket")
+}
+
+// An admin's or agent's answer to a ticket, written on its detail page
+// (POST /api/tickets/:id/replies). Saved only: emailing it to the student comes with the
+// email service (Phase 6).
+model Reply {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  body      String
+  // Who wrote it. Users are soft-deleted, so the name stays; SetNull only for a real delete.
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([authorId])
+  @@map("reply")
 }

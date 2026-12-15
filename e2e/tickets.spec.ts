@@ -1,5 +1,6 @@
 // Ticket list: GET /api/tickets and the Tickets page. Tickets come in through the
 // inbound email webhook, like real support emails.
+import type { APIRequestContext } from "@playwright/test";
 import { admin, signInByApi } from "./helpers/auth";
 import { createTicket } from "./helpers/inbound-email";
 import { expect, test } from "./helpers/test";
@@ -298,6 +299,7 @@ test.describe("GET /api/tickets/:id", () => {
       body: "Line one\nLine two",
       updatedAt: expect.any(String),
       assignedTo: null,
+      replies: [],
     });
     // Fails when a new field is exposed, so that it gets reviewed.
     expect(Object.keys(ticket).sort()).toEqual([
@@ -306,6 +308,7 @@ test.describe("GET /api/tickets/:id", () => {
       "category",
       "createdAt",
       "id",
+      "replies",
       "status",
       "studentEmail",
       "studentName",
@@ -454,6 +457,7 @@ test.describe("assigning tickets", () => {
     "category",
     "createdAt",
     "id",
+    "replies",
     "status",
     "studentEmail",
     "studentName",
@@ -580,7 +584,140 @@ test.describe("assigning tickets", () => {
   });
 });
 
+test.describe("replying to tickets", () => {
+  const reply = (api: APIRequestContext, id: number | string, data: object) =>
+    api.post(`/api/tickets/${id}/replies`, { data });
+
+  test("POST adds a reply from the logged-in agent; only whitelisted fields come back", async ({
+    request,
+    newApi,
+    agent,
+  }) => {
+    const created = await createTicket(request);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+
+    const response = await reply(agentApi, created.id, { body: "  Line one\nLine two  " });
+
+    expect(response.status()).toBe(201);
+    const { ticket } = await response.json();
+    expect(ticket.status).toBe("Open");
+    expect(ticket.replies).toEqual([
+      {
+        id: expect.any(Number),
+        body: "Line one\nLine two",
+        createdAt: expect.any(String),
+        author: { id: agent.id, name: agent.name },
+      },
+    ]);
+    // Fails when a new field is exposed, so that it gets reviewed.
+    expect(Object.keys(ticket.replies[0]).sort()).toEqual(["author", "body", "createdAt", "id"]);
+    expect(Object.keys(ticket.replies[0].author).sort()).toEqual(["id", "name"]);
+    // Moving "Last updated".
+    expect(Date.parse(ticket.updatedAt)).toBeGreaterThan(Date.parse(created.createdAt));
+  });
+
+  test("GET returns the replies oldest first", async ({ request, adminApi }) => {
+    const created = await createTicket(request);
+    for (const body of ["first", "second", "third"]) {
+      expect((await reply(adminApi, created.id, { body })).status()).toBe(201);
+    }
+
+    const { ticket } = await (await adminApi.get(`/api/tickets/${created.id}`)).json();
+
+    expect(ticket.replies.map((r: { body: string }) => r.body)).toEqual([
+      "first",
+      "second",
+      "third",
+    ]);
+  });
+
+
+  test("rejects an empty or too long reply with 400", async ({
+    request,
+    adminApi,
+  }) => {
+    const created = await createTicket(request);
+    const cases: [object, Record<string, string>][] = [
+      [{}, { body: "Write a reply." }],
+      [{ body: "   " }, { body: "Write a reply." }],
+      [{ body: 5 }, { body: "Write a reply." }],
+      [{ body: "x".repeat(10_001) }, { body: "Reply must be at most 10,000 characters." }],
+    ];
+    for (const [data, fields] of cases) {
+      const response = await reply(adminApi, created.id, data);
+      expect(response.status(), JSON.stringify(data).slice(0, 50)).toBe(400);
+      expect(await response.json()).toEqual({ error: "Invalid input", fields });
+    }
+    expect((await reply(adminApi, created.id, { body: "x".repeat(10_000) })).status()).toBe(201);
+
+    const { ticket } = await (await adminApi.get(`/api/tickets/${created.id}`)).json();
+    expect(ticket.replies).toHaveLength(1);
+  });
+
+  test("answers 404 for an unknown or invalid ticket id; 401 when logged out", async ({
+    request,
+    adminApi,
+  }) => {
+    for (const id of ["2000000000", "abc", "0"]) {
+      const response = await reply(adminApi, id, { body: "Hi" });
+      expect(response.status(), id).toBe(404);
+      expect(await response.json()).toEqual({ error: "Ticket not found." });
+    }
+
+    const created = await createTicket(request);
+    expect((await reply(request, created.id, { body: "Hi" })).status()).toBe(401);
+  });
+
+  test("a deleted agent's replies keep their name", async ({ request, adminApi, newApi, agent }) => {
+    const created = await createTicket(request);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+    expect((await reply(agentApi, created.id, { body: "Hello" })).status()).toBe(201);
+
+    expect((await adminApi.delete(`/api/users/${agent.id}`)).ok()).toBe(true);
+
+    const { ticket } = await (await adminApi.get(`/api/tickets/${created.id}`)).json();
+    expect(ticket.replies[0].author).toEqual({ id: agent.id, name: agent.name });
+  });
+});
+
 test.describe("ticket detail page", () => {
+  test("an agent sends replies; the thread stays after a reload", async ({
+    page,
+    context,
+    request,
+    agent,
+  }) => {
+    const ticket = await createTicket(request);
+    await signInByApi(context.request, agent);
+    await page.goto(`/tickets/${ticket.id}`);
+    const box = page.getByRole("textbox", { name: "Your reply" });
+    await expect(page.getByText("No replies yet.")).toBeVisible();
+
+    // An empty reply is not sent.
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByText("Write a reply.")).toBeVisible();
+
+    await box.fill("We are looking into it.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    const thread = page.getByRole("region", { name: "Replies (1)" });
+    await expect(thread).toContainText("We are looking into it.");
+    await expect(thread).toContainText(agent.name);
+    await expect(box).toHaveValue("");
+
+    await box.fill("Refund done.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByRole("region", { name: "Replies (2)" })).toContainText("Refund done.");
+    // Replying does not change the status.
+    await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Open");
+
+    await page.reload();
+    const items = page.getByRole("region", { name: "Replies (2)" }).getByRole("listitem");
+    await expect(items.nth(0)).toContainText("We are looking into it.");
+    await expect(items.nth(1)).toContainText("Refund done.");
+  });
+
   test("an agent changes the status and category; they stay after a reload", async ({
     page,
     context,
@@ -768,7 +905,8 @@ test.describe("tickets page", () => {
     await createTicket(request, { subject: `${prefix} b` });
     await createTicket(request, { subject: `${prefix} a` });
     await signInByApi(context.request, admin);
-    await page.goto("/tickets");
+    // Only this test's tickets, so other tests' tickets can't push them off the first page.
+    await page.goto(`/tickets?subject=${encodeURIComponent(prefix)}`);
     const table = page.getByRole("table", { name: "Tickets" });
     const subjectHeader = table.getByRole("columnheader", { name: "Subject" });
     // Row positions of our two tickets, read from the table text.

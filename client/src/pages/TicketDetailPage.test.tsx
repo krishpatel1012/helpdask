@@ -3,7 +3,13 @@ import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
-import { type Assignee, TicketCategory, type TicketDetail, TicketStatus } from "../lib/tickets";
+import {
+  type Assignee,
+  TicketCategory,
+  type TicketDetail,
+  type TicketReply,
+  TicketStatus,
+} from "../lib/tickets";
 import { renderWithQueryClient } from "../test/render";
 import { TicketDetailPage } from "./TicketDetailPage";
 
@@ -18,6 +24,7 @@ const ticket: TicketDetail = {
   updatedAt: "2026-12-15T09:45:00.000Z",
   body: "Hello,\n\nI would like a refund.\n<b>not html</b>",
   assignedTo: null,
+  replies: [],
 };
 
 const asha: Assignee = { id: "user-asha", name: "Asha Agent" };
@@ -341,6 +348,107 @@ describe("TicketDetailPage", () => {
       expect(
         await screen.findByText("Could not load the agents. Please try again."),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("replies", () => {
+    const replyFrom = (author: Assignee | null, id: number, body: string): TicketReply => ({
+      id,
+      body,
+      author,
+      createdAt: `2026-12-15T1${id}:00:00.000Z`,
+    });
+
+    const replyBox = () => screen.getByRole("textbox", { name: "Your reply" });
+
+    // POST /tickets/:id/replies adds the reply; GETs return the result.
+    function mockReply(start: TicketDetail) {
+      let current = start;
+      mockGet(() => current);
+      return vi.spyOn(api, "post").mockImplementation(async (_url, body) => {
+        const values = body as { body: string };
+        current = {
+          ...current,
+          replies: [...current.replies, replyFrom(asha, current.replies.length + 1, values.body)],
+        };
+        return { data: { ticket: current } } as AxiosResponse;
+      });
+    }
+
+    it("says there are no replies yet", async () => {
+      mockGet(ticket);
+      renderDetailPage();
+
+      const thread = await screen.findByRole("region", { name: "Replies (0)" });
+      expect(within(thread).getByText("No replies yet.")).toBeInTheDocument();
+    });
+
+    it("shows the thread below the email, oldest first, as text", async () => {
+      mockGet({
+        ...ticket,
+        replies: [
+          replyFrom(asha, 1, "First answer\n<b>not html</b>"),
+          replyFrom(null, 2, "Second answer"),
+        ],
+      });
+      renderDetailPage();
+
+      const thread = await screen.findByRole("region", { name: "Replies (2)" });
+      const items = within(thread).getAllByRole("listitem");
+      expect(items).toHaveLength(2);
+      expect(items[0]).toHaveTextContent("Asha Agent");
+      expect(items[0]).toHaveTextContent("First answer <b>not html</b>");
+      expect(items[1]).toHaveTextContent("Deleted user");
+      expect(items[1]).toHaveTextContent("Second answer");
+      expect(thread.querySelector("b")).toBeNull();
+    });
+
+    it("asks for a reply instead of sending an empty one", async () => {
+      const post = vi.spyOn(api, "post");
+      mockGet(ticket);
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      fireEvent.change(replyBox(), { target: { value: "   " } });
+      fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+
+      expect(await screen.findByText("Write a reply.")).toBeInTheDocument();
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it("sends a reply, clears the box and shows it in the thread", async () => {
+      const post = mockReply(ticket);
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      fireEvent.change(replyBox(), { target: { value: "  We have refunded you.  " } });
+      fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+
+      const thread = await screen.findByRole("region", { name: "Replies (1)" });
+      expect(within(thread).getByText("We have refunded you.")).toBeInTheDocument();
+      expect(post).toHaveBeenCalledWith("/tickets/7/replies", {
+        body: "We have refunded you.",
+      });
+      await waitFor(() => expect(replyBox()).toHaveValue(""));
+      // Replying does not change the status, and there is only one button.
+      expect(selectFor("Status")).toHaveTextContent("Open");
+      expect(screen.queryByRole("button", { name: "Send and resolve" })).toBeNull();
+    });
+
+
+    it("shows an error and keeps the text when sending fails", async () => {
+      mockGet(ticket);
+      vi.spyOn(api, "post").mockRejectedValue(httpError(500));
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      fireEvent.change(replyBox(), { target: { value: "Please wait." } });
+      fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+
+      expect(
+        await screen.findByText("Could not send the reply. Please try again."),
+      ).toBeInTheDocument();
+      expect(replyBox()).toHaveValue("Please wait.");
     });
   });
 

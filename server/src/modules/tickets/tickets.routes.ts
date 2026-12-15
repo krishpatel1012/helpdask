@@ -1,8 +1,14 @@
 import { Router } from "express";
 import { invalidInput } from "../../lib/validation";
 import { requireAuth } from "../../middleware/require-auth";
-import { listTicketsQuerySchema, ticketIdParamsSchema, updateTicketSchema } from "./tickets.schema";
 import {
+  createReplySchema,
+  listTicketsQuerySchema,
+  ticketIdParamsSchema,
+  updateTicketSchema,
+} from "./tickets.schema";
+import {
+  addReply,
   AssigneeNotFoundError,
   getTicket,
   listAssignees,
@@ -78,5 +84,32 @@ ticketsRouter.patch("/:id", async (req, res) => {
     } else {
       throw error;
     }
+  }
+});
+
+// POST /api/tickets/:id/replies { body }: adds a reply from the logged-in admin or agent and
+// returns the ticket with its thread (201). The reply is saved only; emailing it comes with
+// the email service.
+ticketsRouter.post("/:id/replies", async (req, res) => {
+  const params = ticketIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    res.status(404).json({ error: "Ticket not found." });
+    return;
+  }
+  const parsed = createReplySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json(invalidInput(parsed.error));
+    return;
+  }
+
+  try {
+    const ticket = await addReply(params.data.id, res.locals.user.id, parsed.data);
+    res.status(201).json({ ticket });
+  } catch (error) {
+    if (error instanceof TicketNotFoundError) {
+      res.status(404).json({ error: error.message });
+      return;
+    }
+    throw error;
   }
 });

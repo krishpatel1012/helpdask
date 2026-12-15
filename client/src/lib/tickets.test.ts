@@ -5,8 +5,10 @@ import type { AxiosResponse } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "./api";
 import {
+  addReply,
   type Assignee,
   assigneesQuery,
+  createReplySchema,
   fetchAssignees,
   fetchTicket,
   TicketCategory,
@@ -30,6 +32,7 @@ const ticket: TicketDetail = {
   updatedAt: "2026-12-15T09:45:00.000Z",
   body: "I would like a refund.",
   assignedTo: asha,
+  replies: [],
 };
 
 // The message for each invalid field, e.g. { assignedToId: "Choose an agent." }.
@@ -196,5 +199,49 @@ describe("fetchTicket / ticketQuery", () => {
 
   it("lives under the tickets key, so saving a change refreshes it", () => {
     expect(ticketQuery("7").queryKey).toEqual(["tickets", "detail", "7"]);
+  });
+});
+
+describe("createReplySchema", () => {
+  const messageFor = (values: Record<string, unknown>) =>
+    createReplySchema.safeParse(values).error?.issues[0]?.message;
+
+  it("trims the reply and drops unknown fields", () => {
+    expect(createReplySchema.parse({ body: "  Thanks!  ", resolve: true })).toEqual({
+      body: "Thanks!",
+    });
+  });
+
+  it.each([
+    ["missing", {}],
+    ["empty", { body: "" }],
+    ["only spaces and new lines", { body: "  \n " }],
+  ])("asks for a reply when it is %s", (_case, values) => {
+    expect(messageFor(values)).toBe("Write a reply.");
+  });
+
+  it("accepts 10,000 characters and rejects more", () => {
+    expect(messageFor({ body: "x".repeat(10_000) })).toBeUndefined();
+    expect(messageFor({ body: "x".repeat(10_001) })).toBe(
+      "Reply must be at most 10,000 characters.",
+    );
+  });
+
+});
+
+describe("addReply", () => {
+  it("sends POST /tickets/:id/replies and returns the ticket with its thread", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({ data: { ticket } } as AxiosResponse);
+
+    await expect(addReply("7", { body: "Hi" })).resolves.toEqual(ticket);
+    expect(post).toHaveBeenCalledWith("/tickets/7/replies", { body: "Hi" });
+  });
+
+  it("encodes the id, so it can't change the URL path", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({ data: { ticket } } as AxiosResponse);
+
+    await addReply("7/../users", { body: "Hi" });
+
+    expect(post).toHaveBeenCalledWith("/tickets/7%2F..%2Fusers/replies", { body: "Hi" });
   });
 });

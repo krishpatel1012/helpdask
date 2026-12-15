@@ -81,3 +81,17 @@ export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;
 export const ticketIdParamsSchema = z.object({
   id: z.coerce.number<string>().int().positive().max(2_147_483_647),
 });
+
+export const MAX_REPLY_LENGTH = 10_000;
+
+// POST /api/tickets/:id/replies { body }: adds a reply to the ticket.
+// Keep in sync with createReplySchema in client/src/lib/tickets.ts.
+export const createReplySchema = z.object({
+  body: z
+    .string({ error: "Write a reply." })
+    .trim()
+    .min(1, { error: "Write a reply." })
+    .max(MAX_REPLY_LENGTH, { error: "Reply must be at most 10,000 characters." }),
+});
+
+export type CreateReplyInput = z.infer<typeof createReplySchema>;

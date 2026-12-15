@@ -146,12 +146,22 @@ export const ticketsQuery = (params: TicketListParams) =>
 // Someone a ticket can be assigned to (an admin or agent).
 export type Assignee = { id: string; name: string };
 
+// One reply in a ticket's thread. author is null only if the user was really deleted.
+export type TicketReply = {
+  id: number;
+  body: string;
+  createdAt: string;
+  author: Assignee | null;
+};
+
 export type TicketDetail = Ticket & {
   // The email text.
   body: string;
   updatedAt: string;
   // Null = Unassigned.
   assignedTo: Assignee | null;
+  // Oldest first.
+  replies: TicketReply[];
 };
 
 // One ticket with its email text. Rejects with a 404 AxiosError when it does not exist.
@@ -213,6 +223,27 @@ export type UpdateTicketValues = z.infer<typeof updateTicketSchema>;
 export async function updateTicket(id: string, values: UpdateTicketValues): Promise<TicketDetail> {
   const { data } = await api.patch<{ ticket: TicketDetail }>(
     `/tickets/${encodeURIComponent(id)}`,
+    values,
+  );
+  return data.ticket;
+}
+
+// Keep in sync with createReplySchema in server/src/modules/tickets/tickets.schema.ts.
+export const createReplySchema = z.object({
+  body: z
+    .string({ error: "Write a reply." })
+    .trim()
+    .min(1, { error: "Write a reply." })
+    .max(10_000, { error: "Reply must be at most 10,000 characters." }),
+});
+
+export type CreateReplyValues = z.infer<typeof createReplySchema>;
+
+// POST /api/tickets/:id/replies: saves a reply (not emailed yet) and returns the ticket with
+// its thread. Invalidate ["tickets"] afterwards.
+export async function addReply(id: string, values: CreateReplyValues): Promise<TicketDetail> {
+  const { data } = await api.post<{ ticket: TicketDetail }>(
+    `/tickets/${encodeURIComponent(id)}/replies`,
     values,
   );
   return data.ticket;

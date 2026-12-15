@@ -1,7 +1,7 @@
 import { prisma } from "../../lib/db";
 import type { Prisma } from "../../generated/prisma/client";
 import { Role } from "../../lib/permissions";
-import type { ListTicketsQuery, UpdateTicketInput } from "./tickets.schema";
+import type { CreateReplyInput, ListTicketsQuery, UpdateTicketInput } from "./tickets.schema";
 
 // The only ticket fields sent to clients (ticket list and inbound email webhook).
 export const ticketSelect = {
@@ -17,14 +17,23 @@ export const ticketSelect = {
 // Who a ticket can be assigned to, and the only user fields sent with a ticket.
 const assigneeSelect = { id: true, name: true } as const;
 
-// The fields of one ticket on its detail page: the list fields plus the email text and who
-// it is assigned to (null = Unassigned).
+// One reply in a ticket's thread. author is null only if the user row was really deleted.
+const replySelect = {
+  id: true,
+  body: true,
+  createdAt: true,
+  author: { select: assigneeSelect },
+} as const;
+
+// The fields of one ticket on its detail page: the list fields plus the email text, who
+// it is assigned to (null = Unassigned) and its replies, oldest first.
 export const ticketDetailSelect = {
   ...ticketSelect,
   body: true,
   updatedAt: true,
   assignedTo: { select: assigneeSelect },
-} as const;
+  replies: { select: replySelect, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+} as const satisfies Prisma.TicketSelect;
 
 export class TicketNotFoundError extends Error {
   constructor() {
@@ -80,6 +89,26 @@ export async function updateTicket(
     return tx.ticket.update({
       where: { id },
       data: { status, category, assignedToId },
+      select: ticketDetailSelect,
+    });
+  });
+}
+
+// Adds a reply written by `authorId` (the logged-in admin or agent) and returns the ticket
+// with its thread. The ticket's updatedAt moves. Saved only: nothing is emailed yet. Throws
+// TicketNotFoundError.
+export async function addReply(
+  ticketId: number,
+  authorId: string,
+  { body }: CreateReplyInput,
+) {
+  return prisma.$transaction(async (tx) => {
+    const ticket = await tx.ticket.findUnique({ where: { id: ticketId }, select: { id: true } });
+    if (!ticket) throw new TicketNotFoundError();
+    await tx.reply.create({ data: { ticketId, authorId, body }, select: { id: true } });
+    return tx.ticket.update({
+      where: { id: ticketId },
+      data: { updatedAt: new Date() },
       select: ticketDetailSelect,
     });
   });
