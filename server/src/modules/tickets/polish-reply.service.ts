@@ -31,8 +31,8 @@ function signature(agentName: string) {
 }
 
 // Returns an improved version of the agent's draft for this ticket, addressed to the student
-// by name and signed with the agent's name. Throws TicketNotFoundError, or AiUnavailableError when no API key is set or the model
-// call fails.
+// by name and signed with the agent's name. Throws TicketNotFoundError, or AiUnavailableError
+// when no API key is set or the model call fails.
 export async function polishReply(
   ticketId: number,
   agentName: string,

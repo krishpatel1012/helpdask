@@ -6,7 +6,7 @@
     "dev": "bun run --filter '*' --parallel dev",
     "build": "bun run --filter '*' build",
     "typecheck": "tsc --noEmit && bun run --filter '*' typecheck",
-    "test": "bun run --filter client test",
+    "test": "bun run --filter '*' test",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "db:up": "docker compose up -d db",
