@@ -11,6 +11,7 @@ Why now: after this phase the system works by hand, with no outside services. Th
 - [x] Search by subject or student email (separate Subject and Sender filters; Sender matches name or email)
 - [x] Pagination (server-side, 20 per page by default, 10 / 20 / 50 to choose, kept in the URL)
 - [x] Ticket detail page: the email conversation, status and category (`/tickets/:id`, opened by clicking a subject; read-only, `GET /api/tickets/:id`)
+- [x] Assign a ticket to an admin or agent ("Assigned to" select on the detail page, `PATCH /api/tickets/:id`; deleting a user unassigns their tickets)
 - [ ] Change a ticket's status
 - [x] ~~Change a ticket's category by hand~~ Dropped: the category is the one the sender chose (inbound email `category`), shown read-only on the detail page
 - [ ] Empty states and loading states

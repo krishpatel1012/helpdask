@@ -50,7 +50,21 @@ export const listTicketsQuerySchema = z.object({
 
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
 
-// GET /api/tickets/:id. Anything but a positive whole number is treated as "not found".
+// PATCH /api/tickets/:id { assignedToId }: assigns the ticket to an admin or agent (a user id
+// from GET /api/tickets/assignees), or null to unassign it.
+// Keep in sync with assignTicketSchema in client/src/lib/tickets.ts.
+export const assignTicketSchema = z.object({
+  assignedToId: z
+    .string({ error: "Choose an agent." })
+    .trim()
+    .min(1, { error: "Choose an agent." })
+    .max(100, { error: "Choose an agent." })
+    .nullable(),
+});
+
+export type AssignTicketInput = z.infer<typeof assignTicketSchema>;
+
+// GET / PATCH /api/tickets/:id. Anything but a positive whole number is treated as "not found".
 export const ticketIdParamsSchema = z.object({
   id: z.coerce.number<string>().int().positive().max(2_147_483_647),
 });

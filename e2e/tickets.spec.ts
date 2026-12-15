@@ -293,9 +293,15 @@ test.describe("GET /api/tickets/:id", () => {
     expect(response.status()).toBe(200);
     const { ticket, ...rest } = await response.json();
     expect(rest).toEqual({});
-    expect(ticket).toEqual({ ...created, body: "Line one\nLine two", updatedAt: expect.any(String) });
+    expect(ticket).toEqual({
+      ...created,
+      body: "Line one\nLine two",
+      updatedAt: expect.any(String),
+      assignedTo: null,
+    });
     // Fails when a new field is exposed, so that it gets reviewed.
     expect(Object.keys(ticket).sort()).toEqual([
+      "assignedTo",
       "body",
       "category",
       "createdAt",
@@ -336,7 +342,167 @@ test.describe("GET /api/tickets/:id", () => {
   });
 });
 
+test.describe("assigning tickets", () => {
+  // The exact fields of the detail response (and of the assignee in it).
+  const DETAIL_KEYS = [
+    "assignedTo",
+    "body",
+    "category",
+    "createdAt",
+    "id",
+    "status",
+    "studentEmail",
+    "studentName",
+    "subject",
+    "updatedAt",
+  ];
+
+  test("GET /api/tickets/assignees lists admins and agents, id and name only", async ({
+    adminApi,
+    agent,
+  }) => {
+    const response = await adminApi.get("/api/tickets/assignees");
+
+    expect(response.status()).toBe(200);
+    const { assignees, ...rest } = await response.json();
+    expect(rest).toEqual({});
+    expect(assignees).toContainEqual({ id: agent.id, name: agent.name });
+    for (const assignee of assignees) expect(Object.keys(assignee).sort()).toEqual(["id", "name"]);
+  });
+
+  test("agents can list assignees; logged-out visitors get 401", async ({ request, newApi, agent }) => {
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+
+    expect((await agentApi.get("/api/tickets/assignees")).status()).toBe(200);
+    expect((await request.get("/api/tickets/assignees")).status()).toBe(401);
+  });
+
+  test("assigns a ticket to an agent and unassigns it", async ({ request, adminApi, agent }) => {
+    const created = await createTicket(request);
+
+    const assigned = await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { assignedToId: agent.id },
+    });
+    expect(assigned.status()).toBe(200);
+    const { ticket, ...rest } = await assigned.json();
+    expect(rest).toEqual({});
+    expect(Object.keys(ticket).sort()).toEqual(DETAIL_KEYS);
+    expect(ticket.assignedTo).toEqual({ id: agent.id, name: agent.name });
+    const saved = await (await adminApi.get(`/api/tickets/${created.id}`)).json();
+    expect(saved.ticket.assignedTo).toEqual({ id: agent.id, name: agent.name });
+
+    const unassigned = await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { assignedToId: null },
+    });
+    expect(unassigned.status()).toBe(200);
+    expect((await unassigned.json()).ticket.assignedTo).toBeNull();
+  });
+
+  test("an agent can assign a ticket to themselves", async ({ request, newApi, agent }) => {
+    const created = await createTicket(request);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+
+    const response = await agentApi.patch(`/api/tickets/${created.id}`, {
+      data: { assignedToId: agent.id },
+    });
+
+    expect(response.status()).toBe(200);
+    expect((await response.json()).ticket.assignedTo.id).toBe(agent.id);
+  });
+
+  test("rejects an unknown or deleted agent, or a bad body, with 400", async ({
+    request,
+    adminApi,
+    agent,
+  }) => {
+    const created = await createTicket(request);
+    const unknown = await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { assignedToId: "no-such-user" },
+    });
+    expect(unknown.status()).toBe(400);
+    expect(await unknown.json()).toEqual({
+      error: "Invalid input",
+      fields: { assignedToId: "Unknown agent." },
+    });
+
+    expect((await adminApi.delete(`/api/users/${agent.id}`)).status()).toBe(204);
+    const deleted = await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { assignedToId: agent.id },
+    });
+    expect(deleted.status()).toBe(400);
+
+    for (const data of [{}, { assignedToId: "" }, { assignedToId: 5 }]) {
+      const response = await adminApi.patch(`/api/tickets/${created.id}`, { data });
+      expect(response.status(), JSON.stringify(data)).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "Invalid input",
+        fields: { assignedToId: "Choose an agent." },
+      });
+    }
+  });
+
+  test("answers 404 for an unknown or invalid ticket id; 401 when logged out", async ({
+    request,
+    adminApi,
+  }) => {
+    for (const id of ["2000000000", "abc"]) {
+      const response = await adminApi.patch(`/api/tickets/${id}`, { data: { assignedToId: null } });
+      expect(response.status(), id).toBe(404);
+      expect(await response.json()).toEqual({ error: "Ticket not found." });
+    }
+    const created = await createTicket(request);
+    const loggedOut = await request.patch(`/api/tickets/${created.id}`, {
+      data: { assignedToId: null },
+    });
+    expect(loggedOut.status()).toBe(401);
+  });
+
+  test("deleting an agent unassigns their tickets and removes them from assignees", async ({
+    request,
+    adminApi,
+    agent,
+  }) => {
+    const created = await createTicket(request);
+    await adminApi.patch(`/api/tickets/${created.id}`, { data: { assignedToId: agent.id } });
+
+    expect((await adminApi.delete(`/api/users/${agent.id}`)).status()).toBe(204);
+
+    const { ticket } = await (await adminApi.get(`/api/tickets/${created.id}`)).json();
+    expect(ticket.assignedTo).toBeNull();
+    const { assignees } = await (await adminApi.get("/api/tickets/assignees")).json();
+    expect((assignees as { id: string }[]).map((a) => a.id)).not.toContain(agent.id);
+  });
+});
+
 test.describe("ticket detail page", () => {
+  test("an agent assigns a ticket to themselves; it stays after a reload", async ({
+    page,
+    context,
+    request,
+    agent,
+  }) => {
+    const ticket = await createTicket(request);
+    await signInByApi(context.request, agent);
+    await page.goto(`/tickets/${ticket.id}`);
+    const assignee = page.getByRole("combobox", { name: "Assigned to" });
+    await expect(assignee).toContainText("Unassigned");
+    await expect(assignee).toBeEnabled();
+
+    await assignee.click();
+    await page.getByRole("option", { name: agent.name, exact: true }).click();
+
+    await expect(assignee).toContainText(agent.name);
+    await page.reload();
+    await expect(assignee).toContainText(agent.name);
+
+    await assignee.click();
+    await page.getByRole("option", { name: "Unassigned" }).click();
+    await expect(assignee).toContainText("Unassigned");
+    await page.reload();
+    await expect(assignee).toContainText("Unassigned");
+  });
   test("clicking a subject opens the ticket, and Back returns to the filtered list", async ({
     page,
     context,
@@ -363,7 +529,7 @@ test.describe("ticket detail page", () => {
     // The category the sender chose; it can't be changed on this page.
     await expect(page.getByText("General question")).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Category" })).toHaveCount(0);
-    await expect(page.getByText("Unassigned")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Assigned to" })).toContainText("Unassigned");
     await expect(page.getByText("Where can I download my certificate?")).toBeVisible();
 
     // The page also works on its own (reload / shared link).

@@ -143,10 +143,15 @@ export const ticketsQuery = (params: TicketListParams) =>
   });
 
 // One ticket as returned by GET /api/tickets/:id (ticketDetailSelect on the server).
+// Someone a ticket can be assigned to (an admin or agent).
+export type Assignee = { id: string; name: string };
+
 export type TicketDetail = Ticket & {
   // The email text.
   body: string;
   updatedAt: string;
+  // Null = Unassigned.
+  assignedTo: Assignee | null;
 };
 
 // One ticket with its email text. Rejects with a 404 AxiosError when it does not exist.
@@ -164,3 +169,38 @@ export const ticketQuery = (id: string) =>
     queryKey: ["tickets", "detail", id],
     queryFn: ({ signal }) => fetchTicket(id, signal),
   });
+
+// GET /api/tickets/assignees: the admins and agents a ticket can be assigned to, by name.
+export async function fetchAssignees(signal: AbortSignal): Promise<Assignee[]> {
+  const { data } = await api.get<{ assignees: Assignee[] }>("/tickets/assignees", { signal });
+  return data.assignees;
+}
+
+// Use with useQuery. Under ["users"], so creating or deleting a user refreshes it.
+export const assigneesQuery = queryOptions({
+  queryKey: ["users", "assignees"],
+  queryFn: ({ signal }) => fetchAssignees(signal),
+});
+
+// Keep in sync with assignTicketSchema in server/src/modules/tickets/tickets.schema.ts.
+// null unassigns the ticket.
+export const assignTicketSchema = z.object({
+  assignedToId: z
+    .string({ error: "Choose an agent." })
+    .trim()
+    .min(1, { error: "Choose an agent." })
+    .max(100, { error: "Choose an agent." })
+    .nullable(),
+});
+
+export type AssignTicketValues = z.infer<typeof assignTicketSchema>;
+
+// PATCH /api/tickets/:id: assigns the ticket (or unassigns it with null). Returns the
+// updated ticket. Rejects with 400 when the agent no longer exists.
+export async function assignTicket(id: string, values: AssignTicketValues): Promise<TicketDetail> {
+  const { data } = await api.patch<{ ticket: TicketDetail }>(
+    `/tickets/${encodeURIComponent(id)}`,
+    values,
+  );
+  return data.ticket;
+}

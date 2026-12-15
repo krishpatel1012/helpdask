@@ -12,15 +12,17 @@ datasource db {
 }
 
 model User {
-  id            String    @id
-  name          String
-  email         String
-  emailVerified Boolean   @default(false)
-  image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  accounts      Account[]
+  id              String    @id
+  name            String
+  email           String
+  emailVerified   Boolean   @default(false)
+  image           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  sessions        Session[]
+  accounts        Account[]
+  // Tickets this admin or agent is assigned to handle.
+  assignedTickets Ticket[]
 
   role       String?
   banned     Boolean?  @default(false)
@@ -108,13 +110,18 @@ model Ticket {
   studentEmail String
   studentName  String?
   status       TicketStatus    @default(Open)
-  // Null until the AI (Phase 8) or an agent sets it.
+  // Chosen by the sender (inbound email); null until then or the AI (Phase 8) sets it.
   category     TicketCategory?
+  // The admin or agent handling the ticket; null = Unassigned. Cleared when the user is
+  // deleted (soft delete in users.service.ts; SetNull for a real delete).
+  assignedToId String?
+  assignedTo   User?           @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
   @@index([status])
   @@index([category])
+  @@index([assignedToId])
   @@index([createdAt])
   @@map("ticket")
 }

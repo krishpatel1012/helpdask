@@ -52,7 +52,7 @@ The AI assigns the category when the ticket is created.
 - Routing: route tickets to whom (agent, team, or not in version 1)?
 - Status changes: who moves a ticket between statuses, and does a student reply reopen a Resolved or Closed ticket?
 - Categories: can an agent change a category the AI got wrong?
-- Assignment: can a ticket be assigned to a specific agent?
+- Assignment: can a ticket be assigned to a specific agent? Decided (2026-12-15): yes. Any admin or agent can assign a ticket to any admin or agent, or unassign it, from the ticket detail page.
 - Knowledge base: does it exist, what format, and who updates it?
 - Email: which provider, do agent replies go back to the student by email, and are follow-up emails added to the same ticket?
 - Admin setup: how are the first admin's login details set when the system is deployed?

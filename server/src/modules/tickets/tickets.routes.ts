@@ -1,8 +1,15 @@
 import { Router } from "express";
 import { invalidInput } from "../../lib/validation";
 import { requireAuth } from "../../middleware/require-auth";
-import { listTicketsQuerySchema, ticketIdParamsSchema } from "./tickets.schema";
-import { getTicket, listTickets, TicketNotFoundError } from "./tickets.service";
+import { assignTicketSchema, listTicketsQuerySchema, ticketIdParamsSchema } from "./tickets.schema";
+import {
+  AssigneeNotFoundError,
+  assignTicket,
+  getTicket,
+  listAssignees,
+  listTickets,
+  TicketNotFoundError,
+} from "./tickets.service";
 
 // Mounted at /api/tickets. Admins and agents both handle tickets.
 export const ticketsRouter = Router();
@@ -22,6 +29,12 @@ ticketsRouter.get("/", async (req, res) => {
   res.json(await listTickets(parsed.data));
 });
 
+// GET /api/tickets/assignees: the admins and agents a ticket can be assigned to, by name.
+// Before /:id, which would otherwise take "assignees" as a ticket id.
+ticketsRouter.get("/assignees", async (_req, res) => {
+  res.json({ assignees: await listAssignees() });
+});
+
 // GET /api/tickets/:id: one ticket with its email text.
 ticketsRouter.get("/:id", async (req, res) => {
   const params = ticketIdParamsSchema.safeParse(req.params);
@@ -38,5 +51,31 @@ ticketsRouter.get("/:id", async (req, res) => {
       return;
     }
     throw error;
+  }
+});
+// PATCH /api/tickets/:id { assignedToId }: assigns the ticket to an admin or agent, or
+// unassigns it (null). Any admin or agent can (re)assign any ticket.
+ticketsRouter.patch("/:id", async (req, res) => {
+  const params = ticketIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    res.status(404).json({ error: "Ticket not found." });
+    return;
+  }
+  const parsed = assignTicketSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json(invalidInput(parsed.error));
+    return;
+  }
+
+  try {
+    res.json({ ticket: await assignTicket(params.data.id, parsed.data) });
+  } catch (error) {
+    if (error instanceof TicketNotFoundError) {
+      res.status(404).json({ error: error.message });
+    } else if (error instanceof AssigneeNotFoundError) {
+      res.status(400).json({ error: "Invalid input", fields: { assignedToId: error.message } });
+    } else {
+      throw error;
+    }
   }
 });

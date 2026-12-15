@@ -114,8 +114,8 @@ export async function updateUser(
   return prisma.user.findUniqueOrThrow({ where: { id }, select: userSelect });
 }
 
-// Soft delete: marks the user as deleted and ends all their sessions. The row (and
-// its email) stays in the database. Admins can't be deleted.
+// Soft delete: marks the user as deleted, ends all their sessions and unassigns their
+// tickets. The row (and its email) stays in the database. Admins can't be deleted.
 export async function deleteUser(id: string) {
   const user = await prisma.user.findUnique({
     where: { id },
@@ -127,5 +127,7 @@ export async function deleteUser(id: string) {
   await prisma.$transaction([
     prisma.user.update({ where: { id }, data: { deletedAt: new Date() } }),
     prisma.session.deleteMany({ where: { userId: id } }),
+    // Their tickets go back to Unassigned, so someone else picks them up.
+    prisma.ticket.updateMany({ where: { assignedToId: id }, data: { assignedToId: null } }),
   ]);
 }

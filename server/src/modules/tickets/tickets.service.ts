@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/db";
 import type { Prisma } from "../../generated/prisma/client";
-import type { ListTicketsQuery } from "./tickets.schema";
+import { Role } from "../../lib/permissions";
+import type { AssignTicketInput, ListTicketsQuery } from "./tickets.schema";
 
 // The only ticket fields sent to clients (ticket list and inbound email webhook).
 export const ticketSelect = {
@@ -13,11 +14,16 @@ export const ticketSelect = {
   createdAt: true,
 } as const;
 
-// The fields of one ticket on its detail page: the list fields plus the email text.
+// Who a ticket can be assigned to, and the only user fields sent with a ticket.
+const assigneeSelect = { id: true, name: true } as const;
+
+// The fields of one ticket on its detail page: the list fields plus the email text and who
+// it is assigned to (null = Unassigned).
 export const ticketDetailSelect = {
   ...ticketSelect,
   body: true,
   updatedAt: true,
+  assignedTo: { select: assigneeSelect },
 } as const;
 
 export class TicketNotFoundError extends Error {
@@ -26,11 +32,49 @@ export class TicketNotFoundError extends Error {
   }
 }
 
+export class AssigneeNotFoundError extends Error {
+  constructor() {
+    super("Unknown agent.");
+  }
+}
+
+// Users a ticket can be assigned to: admins and agents that are not deleted.
+const assignableUser = {
+  deletedAt: null,
+  role: { in: [Role.Admin, Role.Agent] },
+} satisfies Prisma.UserWhereInput;
+
 // One ticket with its email text. Throws TicketNotFoundError when no ticket has this id.
 export async function getTicket(id: number) {
   const ticket = await prisma.ticket.findUnique({ where: { id }, select: ticketDetailSelect });
   if (!ticket) throw new TicketNotFoundError();
   return ticket;
+}
+
+// Everyone a ticket can be assigned to, by name.
+export function listAssignees() {
+  return prisma.user.findMany({
+    where: assignableUser,
+    select: assigneeSelect,
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+}
+
+// Assigns the ticket to `assignedToId`, or unassigns it (null). Throws TicketNotFoundError or
+// AssigneeNotFoundError (unknown, deleted or not an admin / agent).
+export async function assignTicket(id: number, { assignedToId }: AssignTicketInput) {
+  return prisma.$transaction(async (tx) => {
+    const ticket = await tx.ticket.findUnique({ where: { id }, select: { id: true } });
+    if (!ticket) throw new TicketNotFoundError();
+    if (assignedToId) {
+      const assignee = await tx.user.findFirst({
+        where: { id: assignedToId, ...assignableUser },
+        select: { id: true },
+      });
+      if (!assignee) throw new AssigneeNotFoundError();
+    }
+    return tx.ticket.update({ where: { id }, data: { assignedToId }, select: ticketDetailSelect });
+  });
 }
 
 // Prisma's `contains` becomes ILIKE without escaping, so "%" or "_" typed in a filter would
