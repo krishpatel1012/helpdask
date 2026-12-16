@@ -138,7 +138,11 @@ model Reply {
   ticketId  Int
   ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   body      String
-  // Who wrote it. Users are soft-deleted, so the name stays; SetNull only for a real delete.
+  // True for a message from the student (the ticket's sender), e.g. their answer to an agent.
+  // A student reply has no author; the page shows the ticket's student name.
+  fromStudent Boolean @default(false)
+  // Who wrote it (admin / agent). Users are soft-deleted, so the name stays; SetNull only for
+  // a real delete. Null for student replies.
   authorId  String?
   author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now())

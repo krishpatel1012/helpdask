@@ -9,9 +9,14 @@ export function aiConfigured() {
   return Boolean(process.env.GROQ_API_KEY);
 }
 
-// Keep the message in sync with the polish error in client/src/components/TicketReplies.tsx.
+// Keep the messages in sync with the AI errors in client/src/components/TicketReplies.tsx
+// (polish) and client/src/components/TicketSummary.tsx (summary).
+export const AI_BUSY_POLISH =
+  "The AI is busy right now. Try again in a minute, or send your reply as it is.";
+export const AI_BUSY_SUMMARY = "The AI is busy right now. Try again in a minute.";
+
 export class AiUnavailableError extends Error {
-  constructor() {
-    super("The AI is busy right now. Try again in a minute, or send your reply as it is.");
+  constructor(message = AI_BUSY_POLISH) {
+    super(message);
   }
 }

@@ -17,11 +17,13 @@ export const ticketSelect = {
 // Who a ticket can be assigned to, and the only user fields sent with a ticket.
 const assigneeSelect = { id: true, name: true } as const;
 
-// One reply in a ticket's thread. author is null only if the user row was really deleted.
+// One message in a ticket's thread: from an admin / agent (author), or from the student
+// (fromStudent, no author). An agent's author is null only if the user row was really deleted.
 const replySelect = {
   id: true,
   body: true,
   createdAt: true,
+  fromStudent: true,
   author: { select: assigneeSelect },
 } as const;
 

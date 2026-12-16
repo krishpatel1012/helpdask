@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReplyForm, TicketReplies } from "../components/TicketReplies";
+import { TicketSummary } from "../components/TicketSummary";
 import {
   assigneesQuery,
   TICKET_CATEGORY_LABELS,
@@ -117,7 +118,13 @@ function TicketView({ ticket }: { ticket: TicketDetail }) {
           </CardContent>
         </Card>
 
-        <TicketReplies replies={ticket.replies} />
+        {/* A new reply or change moves updatedAt, which clears the old summary. */}
+        <TicketSummary key={ticket.updatedAt} ticketId={ticket.id} />
+
+        <TicketReplies
+          replies={ticket.replies}
+          student={ticket.studentName ?? ticket.studentEmail}
+        />
         <ReplyForm ticketId={ticket.id} />
       </div>
 

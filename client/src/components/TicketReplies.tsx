@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Sparkles } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -18,8 +19,9 @@ import {
 
 // The reply thread and the reply form on the ticket detail page (pages/TicketDetailPage.tsx).
 
-// The thread under the email: every reply, oldest first.
-export function TicketReplies({ replies }: { replies: TicketReply[] }) {
+// The thread under the email: every message, oldest first. `student` is the name (or email)
+// shown on the student's own messages.
+export function TicketReplies({ replies, student }: { replies: TicketReply[]; student: string }) {
   return (
     <section aria-labelledby="ticket-replies" className="mt-8">
       <h2 id="ticket-replies" className="text-lg font-semibold">
@@ -31,10 +33,17 @@ export function TicketReplies({ replies }: { replies: TicketReply[] }) {
         <ol className="mt-3 grid gap-3">
           {replies.map((reply) => (
             <li key={reply.id}>
-              <Card size="sm">
+              <Card size="sm" className={reply.fromStudent ? "bg-muted" : undefined}>
                 <CardHeader>
                   <CardTitle className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-                    <span>{reply.author?.name ?? "Deleted user"}</span>
+                    {reply.fromStudent ? (
+                      <span className="flex items-center gap-2">
+                        {student}
+                        <Badge variant="outline">Student</Badge>
+                      </span>
+                    ) : (
+                      <span>{reply.author?.name ?? "Deleted user"}</span>
+                    )}
                     <time
                       dateTime={reply.createdAt}
                       className="font-normal text-muted-foreground"
@@ -120,7 +129,7 @@ export function ReplyForm({ ticketId }: { ticketId: number }) {
         <Alert variant="destructive">
           <CircleAlert />
           <AlertDescription>
-            {/* Keep in sync with AiUnavailableError in server/src/lib/ai.ts. */}
+            {/* Keep in sync with AI_BUSY_POLISH in server/src/lib/ai.ts. */}
             The AI is busy right now. Try again in a minute, or send your reply as it is.
           </AlertDescription>
         </Alert>

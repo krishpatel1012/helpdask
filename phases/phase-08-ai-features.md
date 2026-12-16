@@ -8,7 +8,7 @@ Why here: the AI needs tickets to read (Phase 4) and articles to answer from (Ph
 - [ ] One Claude call with structured output returning category, summary and suggested reply
 - [ ] Turn on prompt caching for the fixed part of the prompt
 - [ ] Save the results on the ticket
-- [ ] Show the summary on the ticket detail page
+- [ ] Show the summary on the ticket detail page (on demand for now: the "Summarize" button writes a new, unsaved summary of the email and replies on every click; saving one per ticket comes with the AI job)
 - [ ] Show the suggested reply in the reply box, so the agent can edit it and send it
 - [ ] "Regenerate" button to run the AI again
 - [ ] Handle errors: retry, and show the ticket without AI results if the AI fails

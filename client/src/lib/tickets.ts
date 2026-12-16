@@ -146,11 +146,13 @@ export const ticketsQuery = (params: TicketListParams) =>
 // Someone a ticket can be assigned to (an admin or agent).
 export type Assignee = { id: string; name: string };
 
-// One reply in a ticket's thread. author is null only if the user was really deleted.
+// One message in a ticket's thread: from an admin / agent (author), or from the student
+// (fromStudent, author null). An agent's author is null only if the user was really deleted.
 export type TicketReply = {
   id: number;
   body: string;
   createdAt: string;
+  fromStudent: boolean;
   author: Assignee | null;
 };
 
@@ -257,4 +259,13 @@ export async function polishReply(id: string, values: CreateReplyValues): Promis
     values,
   );
   return data.body;
+}
+
+// POST /api/tickets/:id/summary: a new AI summary of the email and its reply thread. Nothing
+// is saved, so every call writes a fresh one from the ticket as it is now.
+export async function summarizeTicket(id: string): Promise<string> {
+  const { data } = await api.post<{ summary: string }>(
+    `/tickets/${encodeURIComponent(id)}/summary`,
+  );
+  return data.summary;
 }

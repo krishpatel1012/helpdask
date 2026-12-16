@@ -19,6 +19,7 @@ import {
   updateTicket,
 } from "./tickets.service";
 import { polishReply } from "./polish-reply.service";
+import { summarizeTicket } from "./summary.service";
 
 // Mounted at /api/tickets. Admins and agents both handle tickets.
 export const ticketsRouter = Router();
@@ -134,6 +135,29 @@ ticketsRouter.post("/:id/replies/polish", async (req, res) => {
 
   try {
     res.json({ body: await polishReply(params.data.id, res.locals.user.name, parsed.data) });
+  } catch (error) {
+    if (error instanceof TicketNotFoundError) {
+      res.status(404).json({ error: error.message });
+    } else if (error instanceof AiUnavailableError) {
+      res.status(503).json({ error: error.message });
+    } else {
+      throw error;
+    }
+  }
+});
+
+// POST /api/tickets/:id/summary: asks the AI (Groq) for a short summary of the email and the
+// reply thread and returns { summary }. Nothing is saved: every call writes a new summary from
+// the ticket as it is now. 503 when the AI is not set up or fails.
+ticketsRouter.post("/:id/summary", async (req, res) => {
+  const params = ticketIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    res.status(404).json({ error: "Ticket not found." });
+    return;
+  }
+
+  try {
+    res.json({ summary: await summarizeTicket(params.data.id) });
   } catch (error) {
     if (error instanceof TicketNotFoundError) {
       res.status(404).json({ error: error.message });

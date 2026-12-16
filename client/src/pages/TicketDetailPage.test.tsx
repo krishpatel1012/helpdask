@@ -357,6 +357,7 @@ describe("TicketDetailPage", () => {
       id,
       body,
       author,
+      fromStudent: false,
       createdAt: `2026-12-15T1${id}:00:00.000Z`,
     });
 

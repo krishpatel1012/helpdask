@@ -13,6 +13,7 @@
     "db:studio": "bun --bun prisma studio",
     "db:seed": "bun src/seed.ts",
     "db:seed:tickets": "bun src/seed-tickets.ts",
+    "db:seed:conversation": "bun src/seed-conversation.ts",
     "email:simulate": "bun src/scripts/simulate-inbound-email.ts"
   },
   "dependencies": {

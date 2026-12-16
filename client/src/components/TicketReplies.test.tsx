@@ -18,7 +18,7 @@ const asha: Assignee = { id: "user-asha", name: "Asha Agent" };
 const ben: Assignee = { id: "user-ben", name: "Ben Agent" };
 
 function reply(id: number, body: string, author: Assignee | null = asha): TicketReply {
-  return { id, body, author, createdAt: `2026-12-15T1${id}:00:00.000Z` };
+  return { id, body, author, fromStudent: false, createdAt: `2026-12-15T1${id}:00:00.000Z` };
 }
 
 const ticket: TicketDetail = {
@@ -48,7 +48,7 @@ function httpError(status: number) {
 
 describe("TicketReplies", () => {
   it("says there are no replies yet", () => {
-    render(<TicketReplies replies={[]} />);
+    render(<TicketReplies student="Riya Shah" replies={[]} />);
 
     const thread = screen.getByRole("region", { name: "Replies (0)" });
     expect(within(thread).getByText("No replies yet.")).toBeInTheDocument();
@@ -58,6 +58,7 @@ describe("TicketReplies", () => {
   it("lists the replies in the order given (oldest first), with the count in the heading", () => {
     render(
       <TicketReplies
+        student="Riya Shah"
         replies={[reply(1, "First answer"), reply(2, "Second answer", ben), reply(3, "Third")]}
       />,
     );
@@ -74,7 +75,7 @@ describe("TicketReplies", () => {
 
   it("shows each reply's author and time", () => {
     const first = reply(1, "Hello", ben);
-    render(<TicketReplies replies={[first]} />);
+    render(<TicketReplies student="Riya Shah" replies={[first]} />);
 
     const item = screen.getByRole("listitem");
     expect(within(item).getByText("Ben Agent")).toBeInTheDocument();
@@ -84,13 +85,32 @@ describe("TicketReplies", () => {
   });
 
   it('shows "Deleted user" when the author is gone', () => {
-    render(<TicketReplies replies={[reply(1, "Old answer", null)]} />);
+    render(<TicketReplies student="Riya Shah" replies={[reply(1, "Old answer", null)]} />);
 
     expect(screen.getByText("Deleted user")).toBeInTheDocument();
   });
 
+  it("shows the student's messages under the student's name, marked Student", () => {
+    render(
+      <TicketReplies
+        student="Riya Shah"
+        replies={[
+          { ...reply(1, "Can I get a refund?", null), fromStudent: true },
+          reply(2, "Yes, we can refund you.", asha),
+        ]}
+      />,
+    );
+
+    const [fromStudent, fromAgent] = screen.getAllByRole("listitem");
+    expect(within(fromStudent!).getByText("Riya Shah")).toBeInTheDocument();
+    expect(within(fromStudent!).getByText("Student")).toBeInTheDocument();
+    expect(within(fromStudent!).queryByText("Deleted user")).not.toBeInTheDocument();
+    expect(within(fromAgent!).getByText("Asha Agent")).toBeInTheDocument();
+    expect(within(fromAgent!).queryByText("Student")).not.toBeInTheDocument();
+  });
+
   it("shows the body as text, keeping line breaks and never rendering HTML", () => {
-    render(<TicketReplies replies={[reply(1, "Line one\nLine two\n<b>not html</b>")]} />);
+    render(<TicketReplies student="Riya Shah" replies={[reply(1, "Line one\nLine two\n<b>not html</b>")]} />);
 
     const body = screen.getByText(/Line one/);
     expect(body.textContent).toBe("Line one\nLine two\n<b>not html</b>");

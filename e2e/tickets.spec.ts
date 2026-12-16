@@ -607,11 +607,18 @@ test.describe("replying to tickets", () => {
         id: expect.any(Number),
         body: "Line one\nLine two",
         createdAt: expect.any(String),
+        fromStudent: false,
         author: { id: agent.id, name: agent.name },
       },
     ]);
     // Fails when a new field is exposed, so that it gets reviewed.
-    expect(Object.keys(ticket.replies[0]).sort()).toEqual(["author", "body", "createdAt", "id"]);
+    expect(Object.keys(ticket.replies[0]).sort()).toEqual([
+      "author",
+      "body",
+      "createdAt",
+      "fromStudent",
+      "id",
+    ]);
     expect(Object.keys(ticket.replies[0].author).sort()).toEqual(["id", "name"]);
     // Moving "Last updated".
     expect(Date.parse(ticket.updatedAt)).toBeGreaterThan(Date.parse(created.createdAt));
