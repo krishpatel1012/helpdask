@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/db";
 import type { Prisma } from "../../generated/prisma/client";
 import { Role } from "../../lib/permissions";
+import { TicketStatus } from "../../generated/prisma/enums";
 import type { CreateReplyInput, ListTicketsQuery, UpdateTicketInput } from "./tickets.schema";
 
 // The only ticket fields sent to clients (ticket list and inbound email webhook).
@@ -17,13 +18,14 @@ export const ticketSelect = {
 // Who a ticket can be assigned to, and the only user fields sent with a ticket.
 const assigneeSelect = { id: true, name: true } as const;
 
-// One message in a ticket's thread: from an admin / agent (author), or from the student
-// (fromStudent, no author). An agent's author is null only if the user row was really deleted.
+// One message in a ticket's thread: from an admin / agent (author), from the student
+// (fromStudent, no author), or the automatic answer of auto-resolve (fromAi, no author). An agent's author is null only if the user row was really deleted.
 const replySelect = {
   id: true,
   body: true,
   createdAt: true,
   fromStudent: true,
+  fromAi: true,
   author: { select: assigneeSelect },
 } as const;
 
@@ -136,6 +138,9 @@ function sortKey(
     : { [sortBy]: sortOrder };
 }
 
+// Tickets auto-resolve is still working on: not shown in the list until they are Resolved or Open.
+const hiddenStatuses = [TicketStatus.New, TicketStatus.Processing];
+
 // One page of the tickets matching every given filter, in the requested order, and how many
 // match in total. Text filters are
 // case-insensitive "contains" matches. The id breaks ties (same subject, status, or
@@ -151,7 +156,7 @@ export async function listTickets({
   pageSize,
 }: ListTicketsQuery) {
   const where: Prisma.TicketWhereInput = {
-    status,
+    status: status ?? { notIn: hiddenStatuses },
     category,
     subject: subject ? { contains: literal(subject), mode: "insensitive" } : undefined,
     OR: sender

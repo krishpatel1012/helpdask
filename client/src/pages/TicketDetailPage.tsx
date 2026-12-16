@@ -20,7 +20,7 @@ import {
   TICKET_CATEGORY_LABELS,
   TicketCategory,
   type TicketDetail,
-  TicketStatus,
+  EDITABLE_STATUSES,
   ticketQuery,
   type UpdateTicketValues,
   updateTicket,
@@ -187,7 +187,7 @@ function useUpdateTicket(ticket: TicketDetail) {
   return { save, isPending: mutation.isPending, isError: mutation.isError };
 }
 
-type SelectItemOption = { value: string | null; label: string };
+type SelectItemOption = { value: string | null; label: string; disabled?: boolean };
 
 // A select in the details list, labelled by its <dt>. Saves as soon as a value is picked;
 // picking the current value does nothing.
@@ -223,7 +223,7 @@ function TicketFieldSelect({
         </SelectTrigger>
         <SelectContent>
           {items.map((item) => (
-            <SelectItem key={item.value ?? "none"} value={item.value}>
+            <SelectItem key={item.value ?? "none"} value={item.value} disabled={item.disabled}>
               {item.label}
             </SelectItem>
           ))}
@@ -239,7 +239,7 @@ function TicketFieldSelect({
   );
 }
 
-const STATUS_ITEMS: SelectItemOption[] = Object.values(TicketStatus).map((status) => ({
+const STATUS_ITEMS: SelectItemOption[] = EDITABLE_STATUSES.map((status) => ({
   value: status,
   label: status,
 }));
@@ -253,13 +253,18 @@ const CATEGORY_ITEMS: SelectItemOption[] = [
   })),
 ];
 
-// Open / Resolved / Closed. Any admin or agent can change it.
+// Open / Resolved / Closed. Any admin or agent can change it. A ticket auto-resolve is still
+// working on (New / Processing) shows that status first, as an option that can't be picked.
 function StatusSelect({ ticket }: { ticket: TicketDetail }) {
   const update = useUpdateTicket(ticket);
+  const editable = (EDITABLE_STATUSES as readonly string[]).includes(ticket.status);
+  const items = editable
+    ? STATUS_ITEMS
+    : [{ value: ticket.status, label: ticket.status, disabled: true }, ...STATUS_ITEMS];
   return (
     <TicketFieldSelect
       labelId="ticket-status"
-      items={STATUS_ITEMS}
+      items={items}
       value={ticket.status}
       disabled={update.isPending}
       onChange={(status) => update.save({ status })}

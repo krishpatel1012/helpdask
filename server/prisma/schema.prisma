@@ -89,10 +89,18 @@ model Verification {
   @@map("verification")
 }
 
+// New: just arrived, waiting for auto-resolve (only when AUTO_RESOLVE=on).
+// Processing: the AI is trying to answer it from the knowledge base.
+// Then Resolved (answered automatically) or Open (left for an agent).
+// New and Processing tickets are not shown in the ticket list.
+// Declaration order is the sort order (New and Processing were added later, so they come last
+// in PostgreSQL too; they never appear in the sorted list).
 enum TicketStatus {
   Open
   Resolved
   Closed
+  New
+  Processing
 }
 
 // Keep in sync with TicketCategory in client/src/lib/tickets.ts (which has the display labels).
@@ -141,6 +149,8 @@ model Reply {
   // True for a message from the student (the ticket's sender), e.g. their answer to an agent.
   // A student reply has no author; the page shows the ticket's student name.
   fromStudent Boolean @default(false)
+  // True for the automatic answer written by auto-resolve from the knowledge base (no author).
+  fromAi    Boolean  @default(false)
   // Who wrote it (admin / agent). Users are soft-deleted, so the name stays; SetNull only for
   // a real delete. Null for student replies.
   authorId  String?

@@ -1,4 +1,5 @@
 import { PgBoss } from "pg-boss";
+import { autoResolveTicket } from "../modules/tickets/auto-resolve.service";
 import { classifyTicket } from "../modules/tickets/classify.service";
 
 // Background jobs with pg-boss: a job queue stored in PostgreSQL (its own "pgboss" schema,
@@ -11,8 +12,10 @@ const boss = new PgBoss({
 boss.on("error", (error) => console.error("Background jobs:", error));
 
 const CLASSIFY_TICKET = "classify-ticket";
+const AUTO_RESOLVE_TICKET = "auto-resolve-ticket";
 
 type ClassifyTicketJob = { ticketId: number };
+type AutoResolveTicketJob = { ticketId: number };
 
 let started = false;
 
@@ -24,6 +27,12 @@ export async function startJobs() {
   await boss.work<ClassifyTicketJob>(CLASSIFY_TICKET, async ([job]) => {
     await classifyTicket(job!.data.ticketId);
   });
+  // autoResolveTicket never throws (a failure sends the ticket to an agent), so the one retry
+  // only covers a crash in the middle of a job.
+  await boss.createQueue(AUTO_RESOLVE_TICKET, { retryLimit: 1, retryDelay: 30 });
+  await boss.work<AutoResolveTicketJob>(AUTO_RESOLVE_TICKET, async ([job]) => {
+    await autoResolveTicket(job!.data.ticketId);
+  });
   started = true;
 }
 
@@ -34,4 +43,9 @@ export async function stopJobs() {
 // Queues the AI classification of a new ticket. Returns as soon as the job is saved.
 export async function queueTicketClassification(ticketId: number) {
   await boss.send(CLASSIFY_TICKET, { ticketId } satisfies ClassifyTicketJob);
+}
+
+// Queues the auto-resolve attempt for a New ticket. Returns as soon as the job is saved.
+export async function queueTicketAutoResolve(ticketId: number) {
+  await boss.send(AUTO_RESOLVE_TICKET, { ticketId } satisfies AutoResolveTicketJob);
 }

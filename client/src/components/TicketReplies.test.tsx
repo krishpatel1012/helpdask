@@ -18,7 +18,7 @@ const asha: Assignee = { id: "user-asha", name: "Asha Agent" };
 const ben: Assignee = { id: "user-ben", name: "Ben Agent" };
 
 function reply(id: number, body: string, author: Assignee | null = asha): TicketReply {
-  return { id, body, author, fromStudent: false, createdAt: `2026-12-15T1${id}:00:00.000Z` };
+  return { id, body, author, fromStudent: false, fromAi: false, createdAt: `2026-12-15T1${id}:00:00.000Z` };
 }
 
 const ticket: TicketDetail = {
@@ -107,6 +107,20 @@ describe("TicketReplies", () => {
     expect(within(fromStudent!).queryByText("Deleted user")).not.toBeInTheDocument();
     expect(within(fromAgent!).getByText("Asha Agent")).toBeInTheDocument();
     expect(within(fromAgent!).queryByText("Student")).not.toBeInTheDocument();
+  });
+
+  it("shows the automatic answer of auto-resolve as Learnwell Support, marked Automatic", () => {
+    render(
+      <TicketReplies
+        student="Riya Shah"
+        replies={[{ ...reply(1, "Select Forgot password.", null), fromAi: true }]}
+      />,
+    );
+
+    const item = screen.getByRole("listitem");
+    expect(within(item).getByText("Learnwell Support")).toBeInTheDocument();
+    expect(within(item).getByText("Automatic")).toBeInTheDocument();
+    expect(within(item).queryByText("Deleted user")).not.toBeInTheDocument();
   });
 
   it("shows the body as text, keeping line breaks and never rendering HTML", () => {

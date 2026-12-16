@@ -1,4 +1,6 @@
 import { prisma } from "../../lib/db";
+import { autoResolveEnabled } from "../../lib/knowledge-base";
+import { TicketStatus } from "../../generated/prisma/enums";
 import { ticketSelect } from "../tickets";
 import type { InboundEmail } from "./inbound-email.schema";
 
@@ -18,8 +20,9 @@ function htmlToText(html: string) {
     .trim();
 }
 
-// Every email becomes a new Open ticket (no threading of follow-ups yet), in the category the
-// sender picked, if any.
+// Every email becomes a new ticket (no threading of follow-ups yet), in the category the sender
+// picked, if any. It starts New when auto-resolve is on (the job then resolves it or opens it),
+// otherwise Open.
 export function createTicketFromEmail({ from, subject, text, html, category }: InboundEmail) {
   const body = text?.trim() ? text.trim() : htmlToText(html ?? "");
   return prisma.ticket.create({
@@ -29,7 +32,16 @@ export function createTicketFromEmail({ from, subject, text, html, category }: I
       studentEmail: from.email,
       studentName: from.name || null,
       category: category ?? null,
+      status: autoResolveEnabled() ? TicketStatus.New : TicketStatus.Open,
     },
     select: ticketSelect,
+  });
+}
+
+// Hands a New ticket to the agents (Open), e.g. when its auto-resolve job could not be queued.
+export function openNewTicket(id: number) {
+  return prisma.ticket.updateMany({
+    where: { id, status: TicketStatus.New },
+    data: { status: TicketStatus.Open },
   });
 }

@@ -60,11 +60,12 @@ describe("updateTicketSchema", () => {
   });
 
   describe("status", () => {
-    it.each(Object.values(TicketStatus))("accepts %s", (status) => {
+    it.each([TicketStatus.Open, TicketStatus.Resolved, TicketStatus.Closed])("accepts %s", (status) => {
       expect(updateTicketSchema.parse({ status })).toEqual({ status });
     });
 
-    it.each(["Deleted", "open", "", null, 1])("rejects %j", (status) => {
+    // New and Processing belong to auto-resolve: agents can't move a ticket back into them.
+    it.each(["Deleted", "open", "", null, 1, "New", "Processing"])("rejects %j", (status) => {
       expect(errorsFor({ status })).toEqual({ status: "Unknown status." });
     });
   });

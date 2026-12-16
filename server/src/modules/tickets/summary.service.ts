@@ -50,6 +50,7 @@ export async function summarizeTicket(ticketId: number) {
           body: true,
           createdAt: true,
           fromStudent: true,
+          fromAi: true,
           author: { select: { name: true } },
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -64,7 +65,7 @@ export async function summarizeTicket(ticketId: number) {
     return reply.fromStudent
       ? [`<student_reply date="${date}">`, reply.body, "</student_reply>"].join("\n")
       : [
-          `<agent_reply author="${attribute(reply.author?.name ?? "Deleted user")}" date="${date}">`,
+          `<agent_reply author="${attribute(reply.fromAi ? "Automatic reply" : (reply.author?.name ?? "Deleted user"))}" date="${date}">`,
           reply.body,
           "</agent_reply>",
         ].join("\n");

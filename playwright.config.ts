@@ -40,7 +40,9 @@ export default defineConfig({
       command: "bun src/reset-test-db.ts && bun src/seed.ts && bun src/index.ts",
       cwd: "server",
       // Playwright defaults NODE_ENV to "test", which relaxes some Better Auth checks.
-      env: { ...testEnv, NODE_ENV: "development" },
+      // AUTO_RESOLVE off: server/.env may turn it on, which would hide new tickets and call
+      // the real AI.
+      env: { ...testEnv, NODE_ENV: "development", AUTO_RESOLVE: "off" },
       url: `${apiUrl}/api/health`,
       reuseExistingServer: false,
     },

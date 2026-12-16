@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import express, { type RequestHandler, Router } from "express";
-import { queueTicketClassification } from "../../lib/jobs";
+import { queueTicketAutoResolve, queueTicketClassification } from "../../lib/jobs";
+import { TicketStatus } from "../../generated/prisma/enums";
 import { inboundEmailSchema } from "./inbound-email.schema";
-import { createTicketFromEmail } from "./inbound-email.service";
+import { createTicketFromEmail, openNewTicket } from "./inbound-email.service";
 
 // Shared secret the email service sends in the x-webhook-secret header.
 const secret = process.env.INBOUND_EMAIL_SECRET ?? "";
@@ -58,6 +59,19 @@ inboundEmailRouter.post("/", async (req, res) => {
     await queueTicketClassification(ticket.id).catch((error: unknown) =>
       console.error(`Queuing the classification of ticket ${ticket.id} failed:`, error),
     );
+  }
+
+  // Auto-resolve is on: the AI tries to answer it from the knowledge base in the background.
+  // If that can't be queued, the ticket goes straight to the agents, so it is never left New
+  // (hidden from the list).
+  if (ticket.status === TicketStatus.New) {
+    try {
+      await queueTicketAutoResolve(ticket.id);
+    } catch (error) {
+      console.error(`Queuing the auto-resolve of ticket ${ticket.id} failed:`, error);
+      await openNewTicket(ticket.id);
+      ticket.status = TicketStatus.Open;
+    }
   }
 
   res.status(201).json({ ticket });

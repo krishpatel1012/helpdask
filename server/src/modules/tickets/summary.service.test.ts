@@ -18,6 +18,7 @@ type Reply = {
   body: string;
   createdAt: Date;
   fromStudent: boolean;
+  fromAi?: boolean;
   author: { name: string } | null;
 };
 type Ticket = {
@@ -85,6 +86,7 @@ describe("summarizeTicket", () => {
             body: true,
             createdAt: true,
             fromStudent: true,
+            fromAi: true,
             author: { select: { name: true } },
           },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -155,6 +157,28 @@ describe("summarizeTicket", () => {
     expect(first).toBeGreaterThan(-1);
     expect(second).toBeGreaterThan(first);
     expect(prompt).not.toContain("(No replies yet.)");
+  });
+
+  test("marks the automatic reply of auto-resolve", async () => {
+    findUnique.mockResolvedValue(
+      ticket({
+        replies: [
+          {
+            body: "Use Forgot password.",
+            createdAt: new Date("2026-12-15T09:00:00.000Z"),
+            fromStudent: false,
+            fromAi: true,
+            author: null,
+          },
+        ],
+      }),
+    );
+
+    await summarizeTicket(7);
+
+    expect(modelCall().prompt).toContain(
+      `<agent_reply author="Automatic reply" date="2026-12-15T09:00:00.000Z">\nUse Forgot password.`,
+    );
   });
 
   test("marks the student's messages as student replies, between the agents' replies", async () => {

@@ -41,6 +41,11 @@ export function TicketReplies({ replies, student }: { replies: TicketReply[]; st
                         {student}
                         <Badge variant="outline">Student</Badge>
                       </span>
+                    ) : reply.fromAi ? (
+                      <span className="flex items-center gap-2">
+                        Learnwell Support
+                        <Badge variant="outline">Automatic</Badge>
+                      </span>
                     ) : (
                       <span>{reply.author?.name ?? "Deleted user"}</span>
                     )}

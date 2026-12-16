@@ -7,8 +7,19 @@ export const TicketStatus = {
   Open: "Open",
   Resolved: "Resolved",
   Closed: "Closed",
+  // Auto-resolve: just arrived / the AI is trying to answer it. Not shown in the list.
+  New: "New",
+  Processing: "Processing",
 } as const;
 export type TicketStatus = (typeof TicketStatus)[keyof typeof TicketStatus];
+
+// The statuses agents filter on and set. Keep in sync with editableStatuses in
+// server/src/modules/tickets/tickets.schema.ts.
+export const EDITABLE_STATUSES = [
+  TicketStatus.Open,
+  TicketStatus.Resolved,
+  TicketStatus.Closed,
+] as const;
 
 // Keep in sync with the TicketCategory enum in server/prisma/schema.prisma.
 export const TicketCategory = {
@@ -29,6 +40,8 @@ export const TICKET_STATUS_BADGE = {
   [TicketStatus.Open]: "default",
   [TicketStatus.Resolved]: "secondary",
   [TicketStatus.Closed]: "outline",
+  [TicketStatus.New]: "outline",
+  [TicketStatus.Processing]: "outline",
 } as const;
 
 // One ticket as returned by GET /api/tickets (see server/src/modules/tickets/tickets.service.ts).
@@ -74,7 +87,7 @@ export const ticketListParamsSchema = z.object({
   // Matches the sender's name or email.
   sender: searchText,
   category: z.enum(TicketCategory, { error: "Unknown category." }).optional(),
-  status: z.enum(TicketStatus, { error: "Unknown status." }).optional(),
+  status: z.enum(EDITABLE_STATUSES, { error: "Unknown status." }).optional(),
   sortBy: z.enum(TICKET_SORT_FIELDS, { error: "Unknown sort field." }).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"], { error: "Sort order must be asc or desc." }).default("desc"),
   // 1-based. A page past the end returns no tickets (and the real total).
@@ -153,6 +166,8 @@ export type TicketReply = {
   body: string;
   createdAt: string;
   fromStudent: boolean;
+  // The automatic answer of auto-resolve (author null).
+  fromAi: boolean;
   author: Assignee | null;
 };
 
@@ -199,7 +214,7 @@ export const assigneesQuery = queryOptions({
 // category null = None (Uncategorized).
 export const updateTicketSchema = z
   .object({
-    status: z.enum(TicketStatus, { error: "Unknown status." }).optional(),
+    status: z.enum(EDITABLE_STATUSES, { error: "Unknown status." }).optional(),
     // null = None (Uncategorized).
     category: z.enum(TicketCategory, { error: "Unknown category." }).nullable().optional(),
     assignedToId: z

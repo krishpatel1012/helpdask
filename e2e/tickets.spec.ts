@@ -219,6 +219,19 @@ test.describe("GET /api/tickets", () => {
     });
   });
 
+  // Tickets auto-resolve is working on are never listed, so they can't be filtered for either.
+  for (const status of ["New", "Processing"]) {
+    test(`rejects status=${status} with 400`, async ({ adminApi }) => {
+      const response = await adminApi.get(`/api/tickets?status=${status}`);
+
+      expect(response.status()).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "Invalid input",
+        fields: { status: "Unknown status." },
+      });
+    });
+  }
+
   test("rejects an unknown status with 400", async ({ adminApi }) => {
     const response = await adminApi.get("/api/tickets?status=Deleted");
 
@@ -608,6 +621,7 @@ test.describe("replying to tickets", () => {
         body: "Line one\nLine two",
         createdAt: expect.any(String),
         fromStudent: false,
+        fromAi: false,
         author: { id: agent.id, name: agent.name },
       },
     ]);
@@ -616,6 +630,7 @@ test.describe("replying to tickets", () => {
       "author",
       "body",
       "createdAt",
+      "fromAi",
       "fromStudent",
       "id",
     ]);

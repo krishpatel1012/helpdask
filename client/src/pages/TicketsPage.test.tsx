@@ -351,6 +351,22 @@ describe("TicketsPage", () => {
       expect(statusFilter()).toHaveTextContent("Resolved");
     });
 
+    it("offers only the statuses agents see, not New or Processing", async () => {
+      mockTickets([newest]);
+      renderTicketsPage();
+      await screen.findByText(newest.subject);
+
+      fireEvent.click(statusFilter());
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual([
+        "All statuses",
+        "Open",
+        "Resolved",
+        "Closed",
+      ]);
+    });
+
     it("asks the server for one category", async () => {
       const get = mockTickets([newest]);
       renderTicketsPage();

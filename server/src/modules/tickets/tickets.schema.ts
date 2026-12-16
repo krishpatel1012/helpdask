@@ -12,6 +12,11 @@ export const ticketSortFields = [
   "createdAt",
 ] as const;
 
+// The statuses agents see and set. New and Processing belong to auto-resolve: those tickets are
+// hidden from the list, and agents can't move a ticket back into them.
+// Keep in sync with EDITABLE_STATUSES in client/src/lib/tickets.ts.
+export const editableStatuses = [TicketStatus.Open, TicketStatus.Resolved, TicketStatus.Closed] as const;
+
 // Text typed into a column filter. Blank means "no filter".
 const searchText = z
   .string()
@@ -31,7 +36,7 @@ export const listTicketsQuerySchema = z.object({
   // Matches the sender's name or email.
   sender: searchText,
   category: z.enum(TicketCategory, { error: "Unknown category." }).optional(),
-  status: z.enum(TicketStatus, { error: "Unknown status." }).optional(),
+  status: z.enum(editableStatuses, { error: "Unknown status." }).optional(),
   sortBy: z.enum(ticketSortFields, { error: "Unknown sort field." }).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"], { error: "Sort order must be asc or desc." }).default("desc"),
   // 1-based. A page past the end returns no tickets (and the real total).
@@ -56,7 +61,7 @@ export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
 // Keep in sync with updateTicketSchema in client/src/lib/tickets.ts.
 export const updateTicketSchema = z
   .object({
-    status: z.enum(TicketStatus, { error: "Unknown status." }).optional(),
+    status: z.enum(editableStatuses, { error: "Unknown status." }).optional(),
     // null = None (Uncategorized).
     category: z.enum(TicketCategory, { error: "Unknown category." }).nullable().optional(),
     assignedToId: z

@@ -169,6 +169,24 @@ describe("TicketDetailPage", () => {
       expect(options.map((option) => option.textContent)).toEqual(["Open", "Resolved", "Closed"]);
     });
 
+    it("shows a ticket auto-resolve is working on as Processing, which can't be picked", async () => {
+      mockGet({ ...ticket, status: TicketStatus.Processing });
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+      expect(selectFor("Status")).toHaveTextContent("Processing");
+
+      fireEvent.click(selectFor("Status"));
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual([
+        "Processing",
+        "Open",
+        "Resolved",
+        "Closed",
+      ]);
+      expect(options[0]).toHaveAttribute("aria-disabled", "true");
+    });
+
     it("changes the status with PATCH /api/tickets/:id", async () => {
       const patch = mockSave(ticket, (body) => ({ ...ticket, ...body }) as TicketDetail);
       renderDetailPage();
@@ -358,6 +376,7 @@ describe("TicketDetailPage", () => {
       body,
       author,
       fromStudent: false,
+      fromAi: false,
       createdAt: `2026-12-15T1${id}:00:00.000Z`,
     });
 

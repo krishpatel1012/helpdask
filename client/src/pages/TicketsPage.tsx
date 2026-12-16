@@ -56,8 +56,8 @@ import {
   type TicketFilterParam,
   type TicketListParams,
   TicketCategory,
-  TicketStatus,
   ticketsQuery,
+  EDITABLE_STATUSES,
 } from "../lib/tickets";
 
 // Options of the select filters; null is "no filter".
@@ -65,7 +65,7 @@ type FilterOption = { label: string; value: string | null };
 
 const STATUS_OPTIONS: FilterOption[] = [
   { label: "All statuses", value: null },
-  ...Object.values(TicketStatus).map((status) => ({ label: status, value: status })),
+  ...EDITABLE_STATUSES.map((status) => ({ label: status, value: status })),
 ];
 
 const CATEGORY_OPTIONS: FilterOption[] = [
