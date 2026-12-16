@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import { PgBoss } from "pg-boss";
 import { autoResolveTicket } from "../modules/tickets/auto-resolve.service";
 import { classifyTicket } from "../modules/tickets/classify.service";
@@ -25,13 +26,24 @@ export async function startJobs() {
   // A failed model call is retried 3 times, 30 s, 60 s and 120 s later.
   await boss.createQueue(CLASSIFY_TICKET, { retryLimit: 3, retryDelay: 30, retryBackoff: true });
   await boss.work<ClassifyTicketJob>(CLASSIFY_TICKET, async ([job]) => {
-    await classifyTicket(job!.data.ticketId);
+    try {
+      await classifyTicket(job!.data.ticketId);
+    } catch (error) {
+      // pg-boss records the failure and retries; report it too.
+      Sentry.captureException(error, { tags: { job: CLASSIFY_TICKET } });
+      throw error;
+    }
   });
   // autoResolveTicket never throws (a failure sends the ticket to an agent), so the one retry
   // only covers a crash in the middle of a job.
   await boss.createQueue(AUTO_RESOLVE_TICKET, { retryLimit: 1, retryDelay: 30 });
   await boss.work<AutoResolveTicketJob>(AUTO_RESOLVE_TICKET, async ([job]) => {
-    await autoResolveTicket(job!.data.ticketId);
+    try {
+      await autoResolveTicket(job!.data.ticketId);
+    } catch (error) {
+      Sentry.captureException(error, { tags: { job: AUTO_RESOLVE_TICKET } });
+      throw error;
+    }
   });
   started = true;
 }

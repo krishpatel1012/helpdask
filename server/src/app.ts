@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import express, { type ErrorRequestHandler } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
@@ -40,6 +41,8 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(413).json({ error: "Request body too large" });
     return;
   }
+  // Reported here rather than by Sentry's Express integration, which needs Bun 1.4.6+.
+  Sentry.captureException(err);
   console.error(err);
   res.status(err.status ?? 500).json({ error: "Internal server error" });
 };
