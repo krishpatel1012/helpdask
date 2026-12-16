@@ -491,6 +491,24 @@ test.describe("assigning tickets", () => {
     for (const assignee of assignees) expect(Object.keys(assignee).sort()).toEqual(["id", "name"]);
   });
 
+  test("the AI agent is not an assignee and can't be assigned by hand", async ({
+    request,
+    adminApi,
+  }) => {
+    const { assignees } = await (await adminApi.get("/api/tickets/assignees")).json();
+    expect(assignees).not.toContainEqual(expect.objectContaining({ id: "ai-agent" }));
+
+    const created = await createTicket(request);
+    const response = await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { assignedToId: "ai-agent" },
+    });
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid input",
+      fields: { assignedToId: "Unknown agent." },
+    });
+  });
+
   test("agents can list assignees; logged-out visitors get 401", async ({ request, newApi, agent }) => {
     const agentApi = await newApi();
     await signInByApi(agentApi, agent);

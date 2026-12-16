@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
+import { dashboardRouter } from "./modules/dashboard";
 import { healthRouter } from "./routes/health";
 import { inboundEmailRouter } from "./modules/inbound-email";
 import { meRouter } from "./routes/me";
@@ -22,6 +23,7 @@ app.use("/api/health", healthRouter);
 app.use("/api/me", meRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/tickets", ticketsRouter);
+app.use("/api/dashboard", dashboardRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found" });

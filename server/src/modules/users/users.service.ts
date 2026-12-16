@@ -2,6 +2,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { isAPIError } from "better-auth/api";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../../lib/auth";
+import { AI_AGENT_ID } from "../../lib/ai-agent";
 import { prisma } from "../../lib/db";
 import { Role } from "../../lib/permissions";
 import type { CreateUserInput, UpdateUserInput } from "./users.schema";
@@ -41,10 +42,11 @@ function isEmailTakenError(error: unknown) {
   return isAPIError(error) && String(error.body?.code ?? "").startsWith("USER_ALREADY_EXISTS");
 }
 
-// All admins and agents that are not deleted, oldest first.
+// All admins and agents that are not deleted, oldest first. Not the AI agent: it isn't a person
+// to manage.
 export function listUsers() {
   return prisma.user.findMany({
-    where: { deletedAt: null },
+    where: { deletedAt: null, id: { not: AI_AGENT_ID } },
     select: userSelect,
     orderBy: { createdAt: "asc" },
   });
@@ -83,6 +85,7 @@ export async function updateUser(
   currentUserId: string,
   headers: IncomingHttpHeaders,
 ) {
+  if (id === AI_AGENT_ID) throw new UserNotFoundError();
   const existing = await prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
   if (!existing || existing.deletedAt) throw new UserNotFoundError();
 
@@ -117,6 +120,7 @@ export async function updateUser(
 // Soft delete: marks the user as deleted, ends all their sessions and unassigns their
 // tickets. The row (and its email) stays in the database. Admins can't be deleted.
 export async function deleteUser(id: string) {
+  if (id === AI_AGENT_ID) throw new UserNotFoundError();
   const user = await prisma.user.findUnique({
     where: { id },
     select: { role: true, deletedAt: true },

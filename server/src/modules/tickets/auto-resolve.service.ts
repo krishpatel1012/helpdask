@@ -2,6 +2,7 @@ import type { GroqLanguageModelOptions } from "@ai-sdk/groq";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { replyModel } from "../../lib/ai";
+import { AI_AGENT_ID } from "../../lib/ai-agent";
 import { prisma } from "../../lib/db";
 import { autoResolveEnabled, knowledgeBase } from "../../lib/knowledge-base";
 import { TicketCategory, TicketStatus } from "../../generated/prisma/enums";
@@ -78,12 +79,24 @@ function attribute(value: string) {
   return value.replaceAll('"', "'");
 }
 
-// Leaves a ticket the AI could not resolve for an agent. Only from Processing: if an agent
-// already changed the status, theirs wins.
+// Takes the AI agent off a ticket it did not resolve, so it shows as Unassigned. An agent's own
+// assignment is left alone.
+function unassignAiAgent(client: Pick<typeof prisma, "ticket">, ticketId: number) {
+  return client.ticket.updateMany({
+    where: { id: ticketId, assignedToId: AI_AGENT_ID },
+    data: { assignedToId: null },
+  });
+}
+
+// Leaves a ticket the AI could not resolve for an agent: Open and Unassigned. The status only
+// changes from Processing: if an agent already changed it, theirs wins.
 function escalate(ticketId: number) {
-  return prisma.ticket.updateMany({
-    where: { id: ticketId, status: TicketStatus.Processing },
-    data: { status: TicketStatus.Open },
+  return prisma.$transaction(async (tx) => {
+    await tx.ticket.updateMany({
+      where: { id: ticketId, status: TicketStatus.Processing },
+      data: { status: TicketStatus.Open },
+    });
+    await unassignAiAgent(tx, ticketId);
   });
 }
 
@@ -115,8 +128,9 @@ async function draftReply(ticket: { subject: string; body: string; studentName: 
 }
 
 // Tries to answer a New ticket from the knowledge base. Run by a background job (lib/jobs.ts).
-// New → Processing → Resolved (the answer is saved as an automatic reply; not emailed until the
-// email service is chosen) or Open (left for an agent). Never throws: on any error the ticket
+// New → Processing (assigned to the AI agent) → Resolved (still assigned to the AI agent; the
+// answer is saved as an automatic reply, not emailed until the email service is chosen) or Open
+// and Unassigned (left for an agent). Never throws: on any error the ticket
 // goes to Open, since escalating is always safe.
 export async function autoResolveTicket(ticketId: number) {
   const claimed = await prisma.ticket.updateMany({
@@ -126,6 +140,11 @@ export async function autoResolveTicket(ticketId: number) {
   if (claimed.count === 0) return;
 
   try {
+    // Fails when the AI agent user is missing (run db:seed); the catch then escalates.
+    await prisma.ticket.updateMany({
+      where: { id: ticketId, status: TicketStatus.Processing },
+      data: { assignedToId: AI_AGENT_ID },
+    });
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
       select: { subject: true, body: true, studentName: true, category: true },
@@ -146,17 +165,23 @@ export async function autoResolveTicket(ticketId: number) {
     await prisma.$transaction(async (tx) => {
       const resolved = await tx.ticket.updateMany({
         where: { id: ticketId, status: TicketStatus.Processing },
-        data: { status: TicketStatus.Resolved },
+        data: { status: TicketStatus.Resolved, resolvedAt: new Date() },
       });
       // An agent changed the status meanwhile: leave the ticket to them, without the reply.
-      if (resolved.count === 0) return;
+      if (resolved.count === 0) {
+        await unassignAiAgent(tx, ticketId);
+        return;
+      }
       await tx.reply.create({
         data: { ticketId, body: reply, fromAi: true },
         select: { id: true },
       });
     });
   } catch (error) {
-    console.error(`Auto-resolving ticket ${ticketId} failed:`, error);
+    console.error(
+      `Auto-resolving ticket ${ticketId} failed (if the AI agent user is missing, run db:seed):`,
+      error,
+    );
     await escalate(ticketId);
   }
 }

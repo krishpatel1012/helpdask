@@ -50,16 +50,29 @@ beforeEach(() => {
   process.env.GROQ_API_KEY = "test-key";
 });
 
-// The status changes made with updateMany, in order.
+// The changes made with updateMany, in order: a status change, or (un)assigning the AI agent.
 function statusChanges() {
-  return updateMany.mock.calls.map(([args]) => `${args.where.status} -> ${args.data.status}`);
+  return updateMany.mock.calls.map(([{ where, data }]) =>
+    data.status
+      ? `${where.status} -> ${data.status}`
+      : data.assignedToId
+        ? `assign ${data.assignedToId}`
+        : `unassign ${where.assignedToId}`,
+  );
 }
+
+const ESCALATED = ["New -> Processing", "assign ai-agent", "Processing -> Open", "unassign ai-agent"];
 
 describe("autoResolveTicket", () => {
   test("answers from the knowledge base: saves the automatic reply and resolves the ticket", async () => {
     await autoResolveTicket(7);
 
-    expect(statusChanges()).toEqual(["New -> Processing", "Processing -> Resolved"]);
+    expect(statusChanges()).toEqual([
+      "New -> Processing",
+      "assign ai-agent",
+      "Processing -> Resolved",
+    ]);
+    expect(updateMany.mock.calls[2]![0].data.resolvedAt).toBeInstanceOf(Date);
     expect(createReply).toHaveBeenCalledWith({
       data: { ticketId: 7, body: REPLY, fromAi: true },
       select: { id: true },
@@ -111,7 +124,7 @@ describe("autoResolveTicket", () => {
 
     await autoResolveTicket(7);
 
-    expect(statusChanges()).toEqual(["New -> Processing", "Processing -> Open"]);
+    expect(statusChanges()).toEqual(ESCALATED);
     expect(createReply).not.toHaveBeenCalled();
   });
 
@@ -120,7 +133,7 @@ describe("autoResolveTicket", () => {
 
     await autoResolveTicket(7);
 
-    expect(statusChanges()).toEqual(["New -> Processing", "Processing -> Open"]);
+    expect(statusChanges()).toEqual(ESCALATED);
     expect(createReply).not.toHaveBeenCalled();
   });
 
@@ -129,7 +142,7 @@ describe("autoResolveTicket", () => {
 
     await expect(autoResolveTicket(7)).resolves.toBeUndefined();
 
-    expect(statusChanges()).toEqual(["New -> Processing", "Processing -> Open"]);
+    expect(statusChanges()).toEqual(ESCALATED);
     expect(createReply).not.toHaveBeenCalled();
   });
 
@@ -144,7 +157,7 @@ describe("autoResolveTicket", () => {
     await autoResolveTicket(7);
 
     expect(generateText).not.toHaveBeenCalled();
-    expect(statusChanges()).toEqual(["New -> Processing", "Processing -> Open"]);
+    expect(statusChanges()).toEqual(ESCALATED);
   });
 
   test("opens the ticket without asking the model when auto-resolve was turned off", async () => {
@@ -153,7 +166,7 @@ describe("autoResolveTicket", () => {
     await autoResolveTicket(7);
 
     expect(generateText).not.toHaveBeenCalled();
-    expect(statusChanges()).toEqual(["New -> Processing", "Processing -> Open"]);
+    expect(statusChanges()).toEqual(ESCALATED);
   });
 
   test("does nothing when the ticket is no longer New", async () => {
@@ -166,11 +179,30 @@ describe("autoResolveTicket", () => {
   });
 
   test("saves no reply when an agent changed the status while the model was thinking", async () => {
-    updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
 
     await autoResolveTicket(7);
 
-    expect(statusChanges()).toEqual(["New -> Processing", "Processing -> Resolved"]);
+    expect(statusChanges()).toEqual([
+      "New -> Processing",
+      "assign ai-agent",
+      "Processing -> Resolved",
+      "unassign ai-agent",
+    ]);
     expect(createReply).not.toHaveBeenCalled();
+  });
+
+  test("sends the ticket to an agent when the AI agent user is missing", async () => {
+    updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockRejectedValueOnce(new Error("Foreign key constraint violated"));
+
+    await expect(autoResolveTicket(7)).resolves.toBeUndefined();
+
+    expect(generateText).not.toHaveBeenCalled();
+    expect(statusChanges()).toEqual(ESCALATED);
   });
 });

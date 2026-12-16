@@ -1,6 +1,8 @@
-// Creates the first admin user from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD.
-// Safe to re-run: does nothing if a user with that email already exists.
+// Creates the first admin user from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD, and the "AI" agent
+// that auto-resolve assigns tickets to (see lib/ai-agent.ts).
+// Safe to re-run: does nothing for users that already exist.
 // Run: bun run --filter server db:seed
+import { AI_AGENT_EMAIL, AI_AGENT_ID, AI_AGENT_NAME } from "./lib/ai-agent";
 import { auth } from "./lib/auth";
 import { prisma } from "./lib/db";
 import { Role } from "./lib/permissions";
@@ -26,6 +28,20 @@ try {
     });
     console.log(`Created admin: ${user.email} (role: ${user.role})`);
   }
+
+  // A plain user row with no account (no password), so nobody can sign in as it.
+  await prisma.user.upsert({
+    where: { id: AI_AGENT_ID },
+    update: {},
+    create: {
+      id: AI_AGENT_ID,
+      name: AI_AGENT_NAME,
+      email: AI_AGENT_EMAIL,
+      emailVerified: true,
+      role: Role.Agent,
+    },
+  });
+  console.log(`AI agent ready: ${AI_AGENT_EMAIL}`);
 } finally {
   await prisma.$disconnect();
 }

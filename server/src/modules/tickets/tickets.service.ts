@@ -1,3 +1,4 @@
+import { AI_AGENT_ID } from "../../lib/ai-agent";
 import { prisma } from "../../lib/db";
 import type { Prisma } from "../../generated/prisma/client";
 import { Role } from "../../lib/permissions";
@@ -51,8 +52,10 @@ export class AssigneeNotFoundError extends Error {
   }
 }
 
-// Users a ticket can be assigned to: admins and agents that are not deleted.
+// Users a ticket can be assigned to: admins and agents that are not deleted. Not the AI agent:
+// only auto-resolve assigns tickets to it.
 const assignableUser = {
+  id: { not: AI_AGENT_ID },
   deletedAt: null,
   role: { in: [Role.Admin, Role.Agent] },
 } satisfies Prisma.UserWhereInput;
@@ -73,6 +76,17 @@ export function listAssignees() {
   });
 }
 
+// The resolvedAt to save with a status change: set the first time a ticket is Resolved or
+// Closed, kept while it stays done (Resolved <-> Closed), cleared when it is opened again.
+// undefined = leave it as it is.
+function resolvedAtFor(status: TicketStatus | undefined, current: Date | null) {
+  if (status === TicketStatus.Open) return null;
+  if ((status === TicketStatus.Resolved || status === TicketStatus.Closed) && !current) {
+    return new Date();
+  }
+  return undefined;
+}
+
 // Changes the status, category and / or assignee (null = unassign); fields left out stay as
 // they are. Throws TicketNotFoundError or AssigneeNotFoundError (unknown, deleted or not an
 // admin / agent).
@@ -81,7 +95,7 @@ export async function updateTicket(
   { status, category, assignedToId }: UpdateTicketInput,
 ) {
   return prisma.$transaction(async (tx) => {
-    const ticket = await tx.ticket.findUnique({ where: { id }, select: { id: true } });
+    const ticket = await tx.ticket.findUnique({ where: { id }, select: { resolvedAt: true } });
     if (!ticket) throw new TicketNotFoundError();
     if (assignedToId) {
       // Lock the user row until this transaction ends, so deleteUser can't mark them deleted
@@ -89,14 +103,14 @@ export async function updateTicket(
       // check then sees deletedAt), and a later delete waits and then unassigns this ticket.
       await tx.$queryRaw`SELECT 1 FROM "user" WHERE id = ${assignedToId} FOR SHARE`;
       const assignee = await tx.user.findFirst({
-        where: { id: assignedToId, ...assignableUser },
+        where: { AND: [{ id: assignedToId }, assignableUser] },
         select: { id: true },
       });
       if (!assignee) throw new AssigneeNotFoundError();
     }
     return tx.ticket.update({
       where: { id },
-      data: { status, category, assignedToId },
+      data: { status, category, assignedToId, resolvedAt: resolvedAtFor(status, ticket.resolvedAt) },
       select: ticketDetailSelect,
     });
   });

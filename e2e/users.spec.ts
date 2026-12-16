@@ -27,6 +27,17 @@ test.describe("GET /api/users", () => {
     }
   });
 
+  test("does not list the AI agent, which can't be edited or deleted either", async ({ adminApi }) => {
+    const { users } = await (await adminApi.get("/api/users")).json();
+    expect(users).not.toContainEqual(expect.objectContaining({ id: "ai-agent" }));
+
+    expect((await adminApi.delete("/api/users/ai-agent")).status()).toBe(404);
+    const edit = await adminApi.patch("/api/users/ai-agent", {
+      data: { name: "Not AI", email: uniqueEmail() },
+    });
+    expect(edit.status()).toBe(404);
+  });
+
   test("an agent gets 403", async ({ newApi, agent }) => {
     const api = await newApi();
     await signInByApi(api, agent);

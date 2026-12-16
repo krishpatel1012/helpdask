@@ -285,6 +285,9 @@ const tickets = Array.from({ length: COUNT }, (_, i) => {
     category,
     createdAt,
     updatedAt: updatedAt.getTime() > now ? new Date(now) : updatedAt,
+    // Resolved / Closed tickets were resolved at their last update.
+    resolvedAt:
+      status === TicketStatus.Open ? null : updatedAt.getTime() > now ? new Date(now) : updatedAt,
   };
 });
 

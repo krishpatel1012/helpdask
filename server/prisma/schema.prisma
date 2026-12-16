@@ -130,6 +130,9 @@ model Ticket {
   replies      Reply[]
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
+  // When the ticket first became Resolved or Closed (by the AI or an agent); cleared when it
+  // goes back to Open. Used for the dashboard's average resolution time.
+  resolvedAt   DateTime?
 
   @@index([status])
   @@index([category])

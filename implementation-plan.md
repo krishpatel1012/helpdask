@@ -25,10 +25,10 @@ Each phase has its own file in the `phases` folder, with its reason, task checkl
 | 7 | [Knowledge Base](phases/phase-07-knowledge-base.md) | 6 | 2 | Not started |
 | 8 | [AI Features](phases/phase-08-ai-features.md) | 13 | 4, 7 | In progress |
 | 9 | [Auto-Reply (optional)](phases/phase-09-auto-reply.md) | 5 | 8, team decision | In progress |
-| 10 | [Dashboard](phases/phase-10-dashboard.md) | 5 | 5 | Not started |
+| 10 | [Dashboard](phases/phase-10-dashboard.md) | 8 | 5 | In progress |
 | 11 | [Testing, Deployment and Handover](phases/phase-11-testing-deployment-and-handover.md) | 9 | All above, hosting chosen | Not started |
 
-Total: 86 tasks.
+Total: 89 tasks.
 
 
 ##Milestones
