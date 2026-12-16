@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import express, { type RequestHandler, Router } from "express";
+import { queueTicketClassification } from "../../lib/jobs";
 import { inboundEmailSchema } from "./inbound-email.schema";
 import { createTicketFromEmail } from "./inbound-email.service";
 
@@ -49,5 +50,15 @@ inboundEmailRouter.post("/", async (req, res) => {
   }
 
   const ticket = await createTicketFromEmail(parsed.data);
+
+  // No category from the sender: the AI picks one in the background, so the email service
+  // gets its answer at once. If queuing fails the ticket is still saved (a 500 would make the
+  // service send the email again and create a duplicate); it stays Uncategorized.
+  if (!ticket.category) {
+    await queueTicketClassification(ticket.id).catch((error: unknown) =>
+      console.error(`Queuing the classification of ticket ${ticket.id} failed:`, error),
+    );
+  }
+
   res.status(201).json({ ticket });
 });

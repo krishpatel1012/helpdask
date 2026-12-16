@@ -23,7 +23,7 @@ Each phase has its own file in the `phases` folder, with its reason, task checkl
 | 5 | [Ticket List and Ticket Detail](phases/phase-05-ticket-list-and-ticket-detail.md) | 9 | 2, 4 | In progress |
 | 6 | [Receiving and Sending Email](phases/phase-06-receiving-and-sending-email.md) | 9 | 5, email service chosen | In progress |
 | 7 | [Knowledge Base](phases/phase-07-knowledge-base.md) | 6 | 2 | Not started |
-| 8 | [AI Features](phases/phase-08-ai-features.md) | 13 | 4, 7 | Not started |
+| 8 | [AI Features](phases/phase-08-ai-features.md) | 13 | 4, 7 | In progress |
 | 9 | [Auto-Reply (optional)](phases/phase-09-auto-reply.md) | 5 | 8, team decision | Not started |
 | 10 | [Dashboard](phases/phase-10-dashboard.md) | 5 | 5 | Not started |
 | 11 | [Testing, Deployment and Handover](phases/phase-11-testing-deployment-and-handover.md) | 9 | All above, hosting chosen | Not started |

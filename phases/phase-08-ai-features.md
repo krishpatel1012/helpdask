@@ -2,8 +2,8 @@
 Why here: the AI needs tickets to read (Phase 4) and articles to answer from (Phase 7). It is the hardest part to get right, so it comes after the system already works without it. Agents can still fix a wrong category by hand.
 
 - [ ] Install `@anthropic-ai/sdk` and add the API key to environment variables
-- [ ] Set up pg-boss for background jobs
-- [ ] Start an AI job when a ticket is created, so the webhook returns quickly
+- [x] Set up pg-boss for background jobs (`server/src/lib/jobs.ts`)
+- [x] Start an AI job when a ticket is created, so the webhook returns quickly (for now it only picks the category, with Groq's gpt-oss, when the sender gave none)
 - [ ] Write the prompt: instructions, relevant articles, then the ticket
 - [ ] One Claude call with structured output returning category, summary and suggested reply
 - [ ] Turn on prompt caching for the fixed part of the prompt
