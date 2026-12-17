@@ -1,4 +1,4 @@
-import { admin, createUser, Role, signInByApi, uniqueEmail } from "./helpers/auth";
+import { admin, createUser, homeHeading, Role, signInByApi, uniqueEmail } from "./helpers/auth";
 import { expect, test } from "./helpers/test";
 
 test.describe("GET /api/users", () => {
@@ -343,6 +343,6 @@ test.describe("navbar", () => {
     await page.getByRole("navigation").getByRole("link", { name: "Ticket Man" }).click();
 
     await expect(page).toHaveURL("/");
-    await expect(page.getByRole("heading", { level: 1, name: /^Welcome, / })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: homeHeading() })).toBeVisible();
   });
 });

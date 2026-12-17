@@ -63,8 +63,8 @@ export function LoginPage() {
       <div className="flex items-center justify-center bg-card px-6 py-16">
         <div className="w-full max-w-sm">
           {/* On wide screens the name is on the brand panel. */}
-          <p className="mb-10 text-lg font-bold tracking-tight text-primary lg:hidden">Ticket Man</p>
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+          <p className="mb-10 text-lg font-extrabold tracking-tight text-primary lg:hidden">Ticket Man</p>
+          <h1 className="text-3xl font-extrabold tracking-tight">Sign in</h1>
           <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8">
             <FieldGroup>
               <Field data-invalid={!!errors.email}>
@@ -127,7 +127,7 @@ function BrandPanel() {
       aria-hidden
       className="hidden flex-col justify-between overflow-hidden bg-brand p-10 text-brand-foreground lg:flex"
     >
-      <p className="text-xl font-bold tracking-tight">Ticket Man</p>
+      <p className="text-xl font-extrabold tracking-tight">Ticket Man</p>
 
       <div className="mx-auto w-full max-w-lg">
         <div className="overflow-hidden rounded-lg bg-white/[0.06] ring-1 ring-white/15">

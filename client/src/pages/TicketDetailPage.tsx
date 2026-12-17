@@ -86,7 +86,7 @@ function TicketView({ ticket }: { ticket: TicketDetail }) {
     >
       <div className="min-w-0">
         <p className="text-sm text-muted-foreground">Ticket #{ticket.id}</p>
-        <h1 id="ticket-subject" className="mt-1 text-2xl font-semibold break-words">
+        <h1 id="ticket-subject" className="mt-1 text-2xl font-extrabold tracking-tight break-words">
           {ticket.subject}
         </h1>
 
