@@ -35,7 +35,14 @@ export function TicketsPerDayChart() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{TITLE}</CardTitle>
+        <CardTitle className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          {TITLE}
+          {data && (
+            <span className="text-sm font-normal text-muted-foreground tabular-nums">
+              {tickets(data.ticketsPerDay.reduce((sum, day) => sum + day.count, 0))} in total
+            </span>
+          )}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         {isPending ? (
@@ -124,25 +131,29 @@ function Bars({ days }: { days: TicketsOnDay[] }) {
         </div>
       </div>
 
-      <table className="sr-only">
-        <caption>{TITLE}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Day</th>
-            <th scope="col">New tickets</th>
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((day) => (
-            <tr key={day.date}>
-              <th scope="row">
-                {formatDay(day.date, { weekday: "long", month: "long", day: "numeric" })}
-              </th>
-              <td>{day.count}</td>
+      {/* sr-only on a wrapper: a <table> ignores the 1px height and would still make the
+          page taller (an empty scroll below the chart). */}
+      <div className="sr-only">
+        <table>
+          <caption>{TITLE}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">New tickets</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {days.map((day) => (
+              <tr key={day.date}>
+                <th scope="row">
+                  {formatDay(day.date, { weekday: "long", month: "long", day: "numeric" })}
+                </th>
+                <td>{day.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

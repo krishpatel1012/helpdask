@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TicketStatusLabel, TicketStatusStrip } from "../components/TicketStatus";
 import {
   Table,
   TableBody,
@@ -51,7 +52,6 @@ import {
   parseTicketListParams,
   TICKET_CATEGORY_LABELS,
   TICKET_FILTER_PARAMS,
-  TICKET_STATUS_BADGE,
   type Ticket,
   type TicketFilterParam,
   type TicketListParams,
@@ -93,7 +93,13 @@ const columns = columnHelper.columns([
     header: "#",
     sortDescFirst: true,
     enableColumnFilter: false,
-    cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
+    // The status strip runs down this first cell (made `relative` in the row below).
+    cell: ({ row: { original: ticket } }) => (
+      <>
+        <TicketStatusStrip status={ticket.status} />
+        <span className="text-muted-foreground">{ticket.id}</span>
+      </>
+    ),
   }),
   columnHelper.accessor("subject", {
     header: "Subject",
@@ -128,7 +134,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("status", {
     header: "Status",
     sortDescFirst: false,
-    cell: (info) => <Badge variant={TICKET_STATUS_BADGE[info.getValue()]}>{info.getValue()}</Badge>,
+    cell: (info) => <TicketStatusLabel status={info.getValue()} />,
   }),
   columnHelper.accessor("createdAt", {
     header: "Received",
@@ -308,73 +314,79 @@ export function TicketsPage() {
             {filtered ? "No tickets match these filters." : "No tickets yet."}
           </p>
         ) : (
-          <Table aria-label="Tickets" aria-busy={isPending}>
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => {
-                    const sorted = header.column.getIsSorted();
-                    const SortIcon =
-                      sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ArrowUpDown;
-                    return (
-                      <TableHead
-                        key={header.id}
-                        aria-sort={
-                          sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"
-                        }
-                      >
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="-ml-2"
-                          onClick={header.column.getToggleSortingHandler()}
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <Table aria-label="Tickets" aria-busy={isPending} className="tabular-nums">
+              <TableHeader>
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <TableRow key={headerGroup.id}>
+                    {headerGroup.headers.map((header) => {
+                      const sorted = header.column.getIsSorted();
+                      const SortIcon =
+                        sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ArrowUpDown;
+                      return (
+                        <TableHead
+                          key={header.id}
+                          className={header.column.id === "id" ? "pl-4" : undefined}
+                          aria-sort={
+                            sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"
+                          }
                         >
-                          <table.FlexRender header={header} />
-                          <SortIcon
-                            aria-hidden
-                            className={sorted ? undefined : "text-muted-foreground"}
-                          />
-                        </Button>
-                      </TableHead>
-                    );
-                  })}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {tickets === undefined
-                ? [0, 1, 2].map((row) => (
-                    <TableRow key={row}>
-                      {table.getAllLeafColumns().map((column) => (
-                        <TableCell key={column.id}>
-                          <Skeleton className={column.id === "id" ? "h-4 w-8" : "h-4 w-24"} />
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))
-                : tickets.length === 0
-                  ? // Only after the last page, e.g. an old link or fewer tickets than before.
-                    [
-                      <TableRow key="empty">
-                        <TableCell
-                          colSpan={table.getAllLeafColumns().length}
-                          className="text-muted-foreground"
-                        >
-                          No tickets on this page.
-                        </TableCell>
-                      </TableRow>,
-                    ]
-                  : table.getRowModel().rows.map((row) => (
-                    <TableRow key={row.id}>
-                      {row.getAllCells().map((cell) => (
-                        <TableCell key={cell.id}>
-                          <table.FlexRender cell={cell} />
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-            </TableBody>
-          </Table>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="-ml-2"
+                            onClick={header.column.getToggleSortingHandler()}
+                          >
+                            <table.FlexRender header={header} />
+                            <SortIcon
+                              aria-hidden
+                              className={sorted ? undefined : "text-muted-foreground"}
+                            />
+                          </Button>
+                        </TableHead>
+                      );
+                    })}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {tickets === undefined
+                  ? [0, 1, 2].map((row) => (
+                      <TableRow key={row}>
+                        {table.getAllLeafColumns().map((column) => (
+                          <TableCell key={column.id}>
+                            <Skeleton className={column.id === "id" ? "h-4 w-8" : "h-4 w-24"} />
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))
+                  : tickets.length === 0
+                    ? // Only after the last page, e.g. an old link or fewer tickets than before.
+                      [
+                        <TableRow key="empty">
+                          <TableCell
+                            colSpan={table.getAllLeafColumns().length}
+                            className="text-muted-foreground"
+                          >
+                            No tickets on this page.
+                          </TableCell>
+                        </TableRow>,
+                      ]
+                    : table.getRowModel().rows.map((row) => (
+                      <TableRow key={row.id}>
+                        {row.getAllCells().map((cell) => (
+                          <TableCell
+                            key={cell.id}
+                            className={cell.column.id === "id" ? "relative pl-4" : undefined}
+                          >
+                            <table.FlexRender cell={cell} />
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
         {!isError && total !== undefined && total > 0 && (
           <Pagination table={table} total={total} />

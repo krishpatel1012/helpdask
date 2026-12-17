@@ -7,16 +7,17 @@ export function HomePage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold">Welcome, {session?.user.name || session?.user.email}</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        Welcome, {session?.user.name || session?.user.email}
+      </h1>
 
-      <section className="mt-6" aria-labelledby="dashboard-heading">
-        <h2 id="dashboard-heading" className="mb-2 text-sm font-medium text-muted-foreground">
+      {/* Named for screen readers; the numbers and chart speak for themselves on screen. */}
+      <section className="mt-6 grid gap-6" aria-labelledby="dashboard-heading">
+        <h2 id="dashboard-heading" className="sr-only">
           Dashboard
         </h2>
         <DashboardStats />
-        <div className="mt-4">
-          <TicketsPerDayChart />
-        </div>
+        <TicketsPerDayChart />
       </section>
     </div>
   );

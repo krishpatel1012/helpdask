@@ -4,10 +4,8 @@ import { Navigate, useNavigate } from "react-router";
 import { z } from "zod";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ThemeToggle } from "../components/ThemeToggle";
 import { authClient } from "../lib/auth-client";
 
 const loginSchema = z.object({
@@ -59,19 +57,15 @@ export function LoginPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="absolute top-3 right-4">
-        <ThemeToggle />
-      </div>
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>
-            <h1>Ticket Man</h1>
-          </CardTitle>
-          <CardDescription>Sign in to your account</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} noValidate>
+    <main className="grid min-h-screen bg-background lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <BrandPanel />
+
+      <div className="flex items-center justify-center bg-card px-6 py-16">
+        <div className="w-full max-w-sm">
+          {/* On wide screens the name is on the brand panel. */}
+          <p className="mb-10 text-lg font-bold tracking-tight text-primary lg:hidden">Ticket Man</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+          <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8">
             <FieldGroup>
               <Field data-invalid={!!errors.email}>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -105,13 +99,63 @@ export function LoginPage() {
                 </Alert>
               )}
 
-              <Button type="submit" disabled={isSubmitting} className="w-full">
+              <Button type="submit" size="lg" disabled={isSubmitting} className="w-full">
                 {isSubmitting ? "Signing in..." : "Sign in"}
               </Button>
             </FieldGroup>
           </form>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </main>
+  );
+}
+
+// A preview of the app on the brand panel: sample student emails in the queue (status strip and
+// dot like the tickets list). Made-up examples.
+const PREVIEW_TICKETS = [
+  { subject: "Can't open lesson 4", from: "Priya Shah", time: "2m", status: "Open", color: "bg-status-open" },
+  { subject: "Certificate not received", from: "Arjun Mehta", time: "1h", status: "Resolved", color: "bg-status-resolved" },
+  { subject: "Refund for the May cohort", from: "Mei Lin", time: "3h", status: "Open", color: "bg-status-open" },
+  { subject: "Change my email address", from: "Kabir Singh", time: "1d", status: "Closed", color: "bg-status-closed" },
+];
+
+// Left half on wide screens: the name, then the preview. Decoration only, so hidden from
+// screen readers. The rows come in once on load (not with reduced motion).
+function BrandPanel() {
+  return (
+    <div
+      aria-hidden
+      className="hidden flex-col justify-between overflow-hidden bg-brand p-10 text-brand-foreground lg:flex"
+    >
+      <p className="text-xl font-bold tracking-tight">Ticket Man</p>
+
+      <div className="mx-auto w-full max-w-lg">
+        <div className="overflow-hidden rounded-lg bg-white/[0.06] ring-1 ring-white/15">
+          {PREVIEW_TICKETS.map((ticket, index) => (
+            <div
+              key={ticket.subject}
+              className="relative flex items-center gap-4 border-b border-white/10 py-3.5 pr-5 pl-6 last:border-b-0 motion-safe:animate-in motion-safe:fill-mode-both motion-safe:fade-in motion-safe:slide-in-from-left-3 motion-safe:duration-500"
+              style={{ animationDelay: `${index * 90}ms` }}
+            >
+              <span className={`absolute inset-y-0 left-0 w-1 ${ticket.color}`} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{ticket.subject}</p>
+                <p className="mt-0.5 text-xs text-brand-foreground/60">{ticket.from}</p>
+              </div>
+              <span className="flex items-center gap-1.5 text-xs text-brand-foreground/80">
+                <span className={`size-1.5 rounded-full ${ticket.color}`} />
+                {ticket.status}
+              </span>
+              <span className="w-6 text-right text-xs text-brand-foreground/50 tabular-nums">
+                {ticket.time}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Same height as the name above, so the preview stays centred. */}
+      <div className="h-7" />
+    </div>
   );
 }

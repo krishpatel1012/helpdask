@@ -104,14 +104,18 @@ function TicketView({ ticket }: { ticket: TicketDetail }) {
           <dd>{new Date(ticket.updatedAt).toLocaleString()}</dd>
         </dl>
 
-        <Card className="mt-6">
+        {/* The student's email, set like a letter (serif, readable line length) on the
+            student's tint, like the student's own replies in the thread. */}
+        <Card className="mt-6 bg-student">
           <CardHeader>
             <CardTitle>Email</CardTitle>
           </CardHeader>
           <CardContent>
             {ticket.body ? (
               // Plain text from the email, shown as text (never as HTML).
-              <p className="text-sm whitespace-pre-wrap break-words">{ticket.body}</p>
+              <p className="max-w-[68ch] font-letter text-[0.95rem] leading-7 whitespace-pre-wrap break-words">
+                {ticket.body}
+              </p>
             ) : (
               <p className="text-sm text-muted-foreground">This email has no text.</p>
             )}

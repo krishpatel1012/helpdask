@@ -30,10 +30,20 @@ export function TicketReplies({ replies, student }: { replies: TicketReply[]; st
       {replies.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">No replies yet.</p>
       ) : (
-        <ol className="mt-3 grid gap-3">
+        // A timeline: a rule down the left, a marker per message. The student's messages
+        // have a hollow marker and their tint; ours a filled indigo one.
+        <ol className="mt-4 ml-1.5 grid gap-4 border-l-2 border-muted-foreground/25 pl-5">
           {replies.map((reply) => (
-            <li key={reply.id}>
-              <Card size="sm" className={reply.fromStudent ? "bg-muted" : undefined}>
+            <li key={reply.id} className="relative">
+              <span
+                aria-hidden
+                className={
+                  reply.fromStudent
+                    ? "absolute top-4 -left-[1.6rem] size-2.5 rounded-full border-2 border-muted-foreground bg-background"
+                    : "absolute top-4 -left-[1.6rem] size-2.5 rounded-full bg-primary ring-4 ring-background"
+                }
+              />
+              <Card size="sm" className={reply.fromStudent ? "bg-student" : undefined}>
                 <CardHeader>
                   <CardTitle className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
                     {reply.fromStudent ? (
@@ -59,7 +69,9 @@ export function TicketReplies({ replies, student }: { replies: TicketReply[]; st
                 </CardHeader>
                 <CardContent>
                   {/* Shown as text (never as HTML). */}
-                  <p className="text-sm whitespace-pre-wrap break-words">{reply.body}</p>
+                  <p className="max-w-[68ch] font-letter text-[0.95rem] leading-7 whitespace-pre-wrap break-words">
+                    {reply.body}
+                  </p>
                 </CardContent>
               </Card>
             </li>
@@ -122,7 +134,8 @@ export function ReplyForm({ ticketId }: { ticketId: number }) {
         <Textarea
           id="reply-body"
           rows={5}
-          className="min-h-28"
+          // Serif like the thread: the draft reads as the message the student will get.
+          className="min-h-28 font-letter text-[0.95rem] leading-7"
           readOnly={polish.isPending}
           aria-invalid={!!errors.body}
           aria-describedby={errors.body ? "reply-body-error" : undefined}

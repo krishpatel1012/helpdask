@@ -28,19 +28,23 @@ async function valueOf(label: string) {
 describe("DashboardStats", () => {
   it("shows a placeholder while loading", () => {
     vi.spyOn(api, "get").mockReturnValue(new Promise(() => {}));
-    renderWithQueryClient(<DashboardStats />);
+    renderWithQueryClient(<DashboardStats />, { route: "/" });
 
     expect(screen.getByRole("status", { name: "Loading the dashboard" })).toBeInTheDocument();
   });
 
   it("shows every number from GET /api/dashboard", async () => {
     const get = mockDashboard(stats);
-    renderWithQueryClient(<DashboardStats />);
+    renderWithQueryClient(<DashboardStats />, { route: "/" });
 
     expect(await valueOf("Total tickets")).toBe((1250).toLocaleString());
     expect(await valueOf("Open tickets")).toBe("42");
-    expect(await valueOf("Resolved by AI")).toBe("300");
-    expect(await valueOf("% resolved by AI")).toBe("24%");
+    expect(await valueOf("Resolved automatically")).toBe("300");
+    expect(
+      within(screen.getByRole("group", { name: "Resolved automatically" })).getByText(
+        "24% of all tickets",
+      ),
+    ).toBeInTheDocument();
     expect(await valueOf("Average resolution time")).toBe("3h 20m");
     expect(get).toHaveBeenCalledWith("/dashboard", {
       params: { timeZone: expect.any(String) },
@@ -48,16 +52,26 @@ describe("DashboardStats", () => {
     });
   });
 
+  it("links the open count to the open tickets", async () => {
+    mockDashboard(stats);
+    renderWithQueryClient(<DashboardStats />, { route: "/" });
+
+    expect(await screen.findByRole("link", { name: "View open tickets" })).toHaveAttribute(
+      "href",
+      "/tickets?status=Open",
+    );
+  });
+
   it("shows a dash for the average when nothing is resolved yet", async () => {
     mockDashboard({ ...stats, averageResolutionSeconds: null });
-    renderWithQueryClient(<DashboardStats />);
+    renderWithQueryClient(<DashboardStats />, { route: "/" });
 
     expect(await valueOf("Average resolution time")).toBe("—");
   });
 
   it("shows an error when the numbers can't be loaded", async () => {
     vi.spyOn(api, "get").mockRejectedValue(new Error("Request failed with status code 500"));
-    renderWithQueryClient(<DashboardStats />);
+    renderWithQueryClient(<DashboardStats />, { route: "/" });
 
     expect(await screen.findByText("Could not load the dashboard. Please try again.")).toBeInTheDocument();
   });

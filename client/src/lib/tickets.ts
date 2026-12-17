@@ -35,15 +35,6 @@ export const TICKET_CATEGORY_LABELS: Record<TicketCategory, string> = {
   RefundRequest: "Refund request",
 };
 
-// Badge variant for each status, on the list and the detail page.
-export const TICKET_STATUS_BADGE = {
-  [TicketStatus.Open]: "default",
-  [TicketStatus.Resolved]: "secondary",
-  [TicketStatus.Closed]: "outline",
-  [TicketStatus.New]: "outline",
-  [TicketStatus.Processing]: "outline",
-} as const;
-
 // One ticket as returned by GET /api/tickets (see server/src/modules/tickets/tickets.service.ts).
 export type Ticket = {
   id: number;
