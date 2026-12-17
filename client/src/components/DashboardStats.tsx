@@ -6,10 +6,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { dashboardQuery, formatDuration } from "../lib/dashboard";
 
-// One panel split into cells (1px gaps over the border colour draw the dividers at any width).
-// The open tickets lead, wider and larger: they are the queue agents work from.
-const PANEL =
-  "grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]";
+// The team's numbers, beside "Your queue" on the home page: one panel split into cells (1px
+// gaps over the border colour draw the dividers), a column on wide screens, two across on
+// tablets. The open tickets lead, larger: they are the queue the team works from.
+const PANEL = "grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 lg:grid-cols-1";
 
 // The ticket numbers at the top of the home page.
 export function DashboardStats() {
@@ -19,9 +19,9 @@ export function DashboardStats() {
     return (
       <div role="status" aria-label="Loading the dashboard" className={PANEL}>
         {[0, 1, 2, 3].map((cell) => (
-          <div key={cell} className="grid gap-3 bg-card p-5">
+          <div key={cell} className="grid gap-3 bg-card p-4">
             <Skeleton className="h-4 w-28" />
-            <Skeleton className={cell === 0 ? "h-12 w-20" : "h-8 w-16"} />
+            <Skeleton className={cell === 0 ? "h-10 w-20" : "h-7 w-16"} />
           </div>
         ))}
       </div>
@@ -47,7 +47,7 @@ export function DashboardStats() {
         footer={
           <Link
             to="/tickets?status=Open"
-            className="font-medium text-primary hover:underline"
+            className="font-semibold text-primary hover:underline"
           >
             View open tickets
           </Link>
@@ -62,7 +62,7 @@ export function DashboardStats() {
             <div>{data.resolvedByAiPercent}% of all tickets</div>
             <Link
               to="/tickets?resolvedBy=ai"
-              className="mt-1 inline-block font-medium text-primary hover:underline"
+              className="mt-1 inline-block font-semibold text-primary hover:underline"
             >
               View tickets resolved automatically
             </Link>
@@ -93,7 +93,7 @@ function Stat({
   footer?: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-col bg-card p-5">
+    <div role="group" aria-label={label} className="flex flex-col bg-card p-4">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         {dot && <span aria-hidden className={`size-2 rounded-full ${dot}`} />}
         {label}
@@ -101,13 +101,13 @@ function Stat({
       <p
         className={
           lead
-            ? "mt-2 text-5xl font-semibold tracking-tight tabular-nums"
-            : "mt-2 text-3xl font-semibold tracking-tight tabular-nums"
+            ? "mt-1 text-4xl font-extrabold tracking-tight tabular-nums"
+            : "mt-1 text-2xl font-bold tracking-tight tabular-nums"
         }
       >
         {value}
       </p>
-      {footer && <div className="mt-auto pt-3 text-sm text-muted-foreground">{footer}</div>}
+      {footer && <div className="mt-auto pt-2 text-sm text-muted-foreground">{footer}</div>}
     </div>
   );
 }

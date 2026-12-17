@@ -1,24 +1,55 @@
+import { useQuery } from "@tanstack/react-query";
 import { DashboardStats } from "../components/DashboardStats";
 import { TicketsPerDayChart } from "../components/TicketsPerDayChart";
+import { YourQueue } from "../components/YourQueue";
 import { authClient } from "../lib/auth-client";
+import { dashboardQuery } from "../lib/dashboard";
+
+// "Good morning" before noon, "Good afternoon" until 6 pm, then "Good evening" (local time).
+export function greeting(hour: number) {
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+// "1 open ticket" / "3 open tickets".
+function openTickets(count: number) {
+  return `${count.toLocaleString()} open ${count === 1 ? "ticket" : "tickets"}`;
+}
 
 export function HomePage() {
   const { data: session } = authClient.useSession();
+  const { data: stats } = useQuery(dashboardQuery);
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Welcome, {session?.user.name || session?.user.email}
-      </h1>
+      <header>
+        <h1 className="text-3xl font-extrabold tracking-tight">
+          {greeting(new Date().getHours())}, {session?.user.name || session?.user.email}
+        </h1>
+        {/* Today's workload in one sentence; nothing is shown until the numbers arrive. */}
+        <p className="mt-2 min-h-6 text-muted-foreground">
+          {stats &&
+            `You have ${openTickets(stats.myOpenTickets)}. ${
+              stats.openTickets === 1 ? "1 ticket is" : `${stats.openTickets.toLocaleString()} tickets are`
+            } open across the team.`}
+        </p>
+      </header>
 
-      {/* Named for screen readers; the numbers and chart speak for themselves on screen. */}
-      <section className="mt-6 grid gap-6" aria-labelledby="dashboard-heading">
-        <h2 id="dashboard-heading" className="sr-only">
-          Dashboard
-        </h2>
-        <DashboardStats />
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <YourQueue />
+        {/* Named for screen readers; on screen the numbers speak for themselves. */}
+        <section aria-labelledby="dashboard-heading">
+          <h2 id="dashboard-heading" className="sr-only">
+            Dashboard
+          </h2>
+          <DashboardStats />
+        </section>
+      </div>
+
+      <div className="mt-6">
         <TicketsPerDayChart />
-      </section>
+      </div>
     </div>
   );
 }

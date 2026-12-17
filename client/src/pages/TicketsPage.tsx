@@ -295,7 +295,7 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
 
       <search aria-label="Filter tickets" className="mt-6 flex flex-wrap items-center gap-2">
         <DebouncedInput
@@ -362,7 +362,7 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
                 : "No tickets yet."}
           </p>
         ) : (
-          <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="overflow-hidden rounded-xl border bg-card">
             <Table aria-label={title} aria-busy={isPending} className="tabular-nums">
               <TableHeader>
                 {table.getHeaderGroups().map((headerGroup) => (

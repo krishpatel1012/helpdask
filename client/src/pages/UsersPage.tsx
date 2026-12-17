@@ -26,7 +26,7 @@ export function UsersPage() {
     <div>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Users</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight">Users</h1>
           <p className="mt-1 text-sm text-muted-foreground">All admins and agents.</p>
         </div>
         <CreateUserDialog />

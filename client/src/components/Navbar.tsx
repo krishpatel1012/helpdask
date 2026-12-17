@@ -8,7 +8,11 @@ import { dashboardQuery } from "../lib/dashboard";
 import { Role } from "../lib/role";
 import { ThemeToggle } from "./ThemeToggle";
 
-// Sidebar on wide screens, a bar across the top on phones.
+// Outlined buttons on the dark teal panel.
+const PANEL_BUTTON =
+  "border-sidebar-border bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground dark:bg-transparent dark:hover:bg-sidebar-accent";
+
+// Sidebar on wide screens, a bar across the top on phones. A deep teal panel in both modes.
 export function Navbar() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
@@ -32,12 +36,19 @@ export function Navbar() {
   const user = session?.user;
 
   return (
-    <header className="border-b bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-r md:border-b-0">
-      <nav className="flex h-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:flex-col md:flex-nowrap md:items-stretch md:gap-1 md:px-3 md:py-5">
+    <header className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0">
+      <nav className="flex h-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:flex-col md:flex-nowrap md:items-stretch md:gap-1 md:px-3 md:py-6">
         <Link
           to="/"
-          className="mr-auto rounded-md px-2 text-base font-bold tracking-tight text-sidebar-primary md:mr-0 md:mb-6"
+          className="mr-auto flex items-center gap-2.5 rounded-md px-2 text-base font-extrabold tracking-tight text-sidebar-primary focus-visible:outline-2 focus-visible:outline-sidebar-ring md:mr-0 md:mb-8"
         >
+          {/* A ticket stub: the app's mark. */}
+          <span
+            aria-hidden
+            className="grid size-7 place-items-center rounded-md bg-sidebar-marker text-xs font-extrabold text-sidebar-primary-foreground"
+          >
+            TM
+          </span>
           Ticket Man
         </Link>
 
@@ -60,19 +71,33 @@ export function Navbar() {
 
         <div className="flex items-center gap-2 md:mt-auto md:flex-col md:items-stretch md:gap-3 md:border-t md:border-sidebar-border md:pt-4">
           {user && (
-            <div className="hidden min-w-0 px-2 md:block">
-              <p className="truncate text-sm font-medium">{user.name || user.email}</p>
-              <p className="text-xs text-muted-foreground">{user.role === Role.Admin ? "Admin" : "Agent"}</p>
+            <div className="hidden min-w-0 items-center gap-3 px-2 md:flex">
+              <span
+                aria-hidden
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-accent text-sm font-bold"
+              >
+                {(user.name || user.email).charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{user.name || user.email}</p>
+                <p className="text-xs text-sidebar-muted">{user.role === Role.Admin ? "Admin" : "Agent"}</p>
+              </div>
             </div>
           )}
-          {user && <span className="text-sm text-muted-foreground md:hidden">{user.name || user.email}</span>}
+          {user && <span className="text-sm text-sidebar-muted md:hidden">{user.name || user.email}</span>}
           <div className="flex items-center gap-2">
             {/* On wide screens the switch is at the top right of the page (AppLayout). */}
             <div className="md:hidden">
-              <ThemeToggle />
+              <ThemeToggle className={PANEL_BUTTON} />
             </div>
             {user && (
-              <Button variant="outline" size="sm" onClick={handleSignOut} disabled={signingOut} className="md:flex-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className={`md:flex-1 ${PANEL_BUTTON}`}
+              >
                 {signingOut ? "Signing out..." : "Sign out"}
               </Button>
             )}
@@ -97,12 +122,12 @@ function SidebarLink({ to, end, icon: Icon, count, children }: SidebarLinkProps)
     <NavLink
       to={to}
       end={end}
-      className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground"
+      className="relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground md:aria-[current=page]:before:absolute md:aria-[current=page]:before:inset-y-2 md:aria-[current=page]:before:-left-3 md:aria-[current=page]:before:w-1 md:aria-[current=page]:before:rounded-r md:aria-[current=page]:before:bg-sidebar-marker"
     >
       <Icon className="size-4 shrink-0" aria-hidden />
       {children}
       {count !== undefined && (
-        <span className="ml-auto text-xs font-medium tabular-nums">
+        <span className="ml-auto rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-semibold tabular-nums text-sidebar-foreground">
           <span className="sr-only"> (</span>
           {count}
           <span className="sr-only"> open)</span>

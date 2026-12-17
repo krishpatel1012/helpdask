@@ -88,14 +88,21 @@ export async function expectLoginPage(page: Page) {
   await expect(loginForm(page).submit).toBeVisible();
 }
 
+// The home page's heading: "Good morning, Riya" (the greeting depends on the time of day).
+export function homeHeading(name?: string) {
+  const greeting = "^Good (morning|afternoon|evening), ";
+  const escaped = name?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(escaped ? `${greeting}${escaped}$` : greeting);
+}
+
 export async function expectHomePage(
   page: Page,
   name?: string,
   options?: { timeout?: number },
 ) {
-  await expect(
-    page.getByRole("heading", { level: 1, name: name ? `Welcome, ${name}` : /^Welcome, / }),
-  ).toBeVisible(options);
+  await expect(page.getByRole("heading", { level: 1, name: homeHeading(name) })).toBeVisible(
+    options,
+  );
   await expect(page).toHaveURL("/");
 }
 
