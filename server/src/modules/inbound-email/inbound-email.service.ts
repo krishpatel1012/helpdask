@@ -3,28 +3,13 @@ import { autoResolveEnabled } from "../../lib/knowledge-base";
 import { TicketStatus } from "../../generated/prisma/enums";
 import { ticketSelect } from "../tickets";
 import type { InboundEmail } from "./inbound-email.schema";
-
-// Turns HTML into plain text: drops <style>/<script>, keeps line breaks, removes tags.
-function htmlToText(html: string) {
-  return html
-    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
+import { emailBody } from "./html-to-text";
 
 // Every email becomes a new ticket (no threading of follow-ups yet), in the category the sender
 // picked, if any. It starts New when auto-resolve is on (the job then resolves it or opens it),
 // otherwise Open.
 export function createTicketFromEmail({ from, subject, text, html, category }: InboundEmail) {
-  const body = text?.trim() ? text.trim() : htmlToText(html ?? "");
+  const body = emailBody({ text, html });
   return prisma.ticket.create({
     data: {
       subject,

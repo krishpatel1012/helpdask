@@ -11,7 +11,8 @@ export const createUserSchema = z.object({
   password: z
     .string()
     .min(8, { error: "Password must be at least 8 characters." })
-    .max(128, { error: "Password must be at most 128 characters." }),
+    .max(128, { error: "Password must be at most 128 characters." })
+    .refine((value) => value.trim() !== "", { error: "Password can't be only spaces." }),
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;

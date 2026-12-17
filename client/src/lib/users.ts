@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { z } from "zod";
 import { api } from "./api";
 import type { Role } from "./role";
@@ -36,10 +37,19 @@ export const createUserSchema = z.object({
   password: z
     .string()
     .min(8, { error: "Password must be at least 8 characters." })
-    .max(128, { error: "Password must be at most 128 characters." }),
+    .max(128, { error: "Password must be at most 128 characters." })
+    .refine((value) => value.trim() !== "", { error: "Password can't be only spaces." }),
 });
 
 export type CreateUserValues = z.infer<typeof createUserSchema>;
+
+// The message for a 409 from POST / PATCH /api/users: the server says whether the email
+// belongs to a deleted user (who is not in the list). Keep in sync with EMAIL_TAKEN and
+// EMAIL_OF_DELETED_USER in server/src/modules/users/users.service.ts.
+export function emailTakenMessage(error: unknown) {
+  const message = isAxiosError<{ error?: unknown }>(error) ? error.response?.data?.error : undefined;
+  return typeof message === "string" ? message : "A user with this email already exists.";
+}
 
 // POST /api/users: creates an agent. Rejects with status 409 when the email is taken.
 export async function createUser(values: CreateUserValues): Promise<User> {
@@ -57,7 +67,10 @@ export const updateUserSchema = z.object({
     .refine((value) => value === "" || value.length >= 8, {
       error: "Password must be at least 8 characters.",
     })
-    .max(128, { error: "Password must be at most 128 characters." }),
+    .max(128, { error: "Password must be at most 128 characters." })
+    .refine((value) => value === "" || value.trim() !== "", {
+      error: "Password can't be only spaces.",
+    }),
 });
 
 export type UpdateUserValues = z.infer<typeof updateUserSchema>;

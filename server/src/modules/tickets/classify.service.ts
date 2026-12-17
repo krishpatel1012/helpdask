@@ -30,15 +30,16 @@ function attribute(value: string) {
 // lib/jobs.ts), so the inbound email webhook does not wait for the model.
 // Does nothing when the ticket is gone, already has a category (the sender's or an agent's
 // choice always wins), or no API key is set. Throws when the model call fails, so the job is
-// retried.
-export async function classifyTicket(ticketId: number) {
-  if (!aiConfigured()) return;
+// retried. Returns the ticket's category afterwards (null when it has none, is gone, or no key).
+// Auto-resolve also calls it, before deciding whether a ticket may be answered automatically.
+export async function classifyTicket(ticketId: number): Promise<TicketCategory | null> {
+  if (!aiConfigured()) return null;
 
   const ticket = await prisma.ticket.findUnique({
     where: { id: ticketId },
     select: { subject: true, body: true, category: true },
   });
-  if (!ticket || ticket.category) return;
+  if (!ticket || ticket.category) return ticket?.category ?? null;
 
   const { output } = await generateText({
     model: replyModel,
@@ -58,8 +59,11 @@ export async function classifyTicket(ticketId: number) {
   });
 
   // Only if still uncategorized: an agent may have picked one while the model was thinking.
-  await prisma.ticket.updateMany({
+  const saved = await prisma.ticket.updateMany({
     where: { id: ticketId, category: null },
     data: { category: output },
   });
+  if (saved.count === 1) return output;
+  const current = await prisma.ticket.findUnique({ where: { id: ticketId }, select: { category: true } });
+  return current?.category ?? null;
 }

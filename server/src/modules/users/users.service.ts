@@ -17,10 +17,17 @@ const userSelect = {
   createdAt: true,
 } as const;
 
-// Thrown by createUser / updateUser when another user already has the email.
+// Keep in sync with emailTakenMessage in client/src/lib/users.ts.
+export const EMAIL_TAKEN = "A user with this email already exists.";
+// Deleted users keep their row and email (soft delete), so the email stays taken. Said
+// separately, because a deleted user is not in the Users list.
+export const EMAIL_OF_DELETED_USER =
+  "This email belonged to a deleted user and can't be used again.";
+
+// Thrown by createUser / updateUser when another user, deleted or not, already has the email.
 export class EmailTakenError extends Error {
-  constructor() {
-    super("A user with this email already exists.");
+  constructor(byDeletedUser = false) {
+    super(byDeletedUser ? EMAIL_OF_DELETED_USER : EMAIL_TAKEN);
   }
 }
 
@@ -58,9 +65,8 @@ export async function createUser(
   { name, email, password }: CreateUserInput,
   headers: IncomingHttpHeaders,
 ) {
-  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) {
-    throw new EmailTakenError();
-  }
+  const owner = await prisma.user.findUnique({ where: { email }, select: { deletedAt: true } });
+  if (owner) throw new EmailTakenError(!!owner.deletedAt);
 
   try {
     const { user } = await auth.api.createUser({
@@ -89,8 +95,11 @@ export async function updateUser(
   const existing = await prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
   if (!existing || existing.deletedAt) throw new UserNotFoundError();
 
-  const owner = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-  if (owner && owner.id !== id) throw new EmailTakenError();
+  const owner = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, deletedAt: true },
+  });
+  if (owner && owner.id !== id) throw new EmailTakenError(!!owner.deletedAt);
 
   // Better Auth's admin endpoints check the admin's permissions for each change.
   const authHeaders = fromNodeHeaders(headers);

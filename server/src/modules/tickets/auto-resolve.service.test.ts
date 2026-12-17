@@ -4,15 +4,17 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 // free quota used) and need no database. Mocks first, then import the code under test.
 const generateText = mock();
 const object = mock((options: unknown) => ({ object: options }));
-mock.module("ai", () => ({ generateText, Output: { object } }));
+const choice = mock((options: unknown) => ({ choice: options }));
+mock.module("ai", () => ({ generateText, Output: { object, choice } }));
 
 const findUnique = mock();
+const findMany = mock();
 const updateMany = mock();
 const createReply = mock();
 const tx = { ticket: { updateMany }, reply: { create: createReply } };
 const $transaction = mock(async (run: (client: typeof tx) => Promise<unknown>) => run(tx));
 mock.module("../../lib/db", () => ({
-  prisma: { ticket: { findUnique, updateMany }, $transaction },
+  prisma: { ticket: { findUnique, findMany, updateMany }, $transaction },
 }));
 
 mock.module("../../lib/knowledge-base", () => ({
@@ -20,7 +22,9 @@ mock.module("../../lib/knowledge-base", () => ({
   autoResolveEnabled: () => process.env.AUTO_RESOLVE === "on",
 }));
 
-const { autoResolveTicket } = await import("./auto-resolve.service");
+const { autoResolveTicket, reopenStuckTickets, STUCK_AFTER_MS } = await import(
+  "./auto-resolve.service"
+);
 
 // The model writes only the middle; the server adds greeting, follow-up line and signature.
 const ANSWER = "Sorry to hear that.\n\n1. Select Forgot password on the login page.";
@@ -35,6 +39,7 @@ beforeEach(() => {
   for (const fn of [generateText, findUnique, updateMany, createReply, $transaction]) {
     fn.mockClear();
   }
+  findMany.mockReset();
   generateText.mockReset();
   findUnique.mockReset();
   updateMany.mockReset();
@@ -43,32 +48,55 @@ beforeEach(() => {
     subject: 'Forgot my "password"',
     body: "Hi, I'm Riya and I can't remember my password.",
     studentName: "Riya Shah",
-    category: null,
+    // Uncategorized tickets are classified first: see "classification" below.
+    category: "GeneralQuestion",
   });
   generateText.mockResolvedValue({ output: { decision: "resolve", reply: `  ${ANSWER}  ` } });
   process.env.AUTO_RESOLVE = "on";
   process.env.GROQ_API_KEY = "test-key";
 });
 
+// For an uncategorized ticket, the real classifier runs first (fed by the same fakes): it asks
+// the model for a choice of category, auto-resolve then for an object with the decision.
+// Fakes both model calls: the classification answers `category`, the decision resolves.
+function classifyAs(category: string, decision: object = { decision: "resolve", reply: `  ${ANSWER}  ` }) {
+  generateText.mockImplementation(async ({ output }: { output: { choice?: unknown } }) => ({
+    output: output.choice ? category : decision,
+  }));
+}
+
+// The model calls made to classify a ticket.
+function classifications() {
+  return generateText.mock.calls.filter(([{ output }]) => output.choice);
+}
+
+// The model calls made to decide on a ticket.
+function decisions() {
+  return generateText.mock.calls.filter(([{ output }]) => output.object);
+}
+
 // The changes made with updateMany, in order: a status change, or (un)assigning the AI agent.
+// A change from one of several statuses shows them joined: "New|Processing -> Processing".
 function statusChanges() {
-  return updateMany.mock.calls.map(([{ where, data }]) =>
+  return updateMany.mock.calls
+    .filter(([{ data }]) => !("category" in data))
+    .map(([{ where, data }]) =>
     data.status
-      ? `${where.status} -> ${data.status}`
+      ? `${where.status.in?.join("|") ?? where.status} -> ${data.status}`
       : data.assignedToId
         ? `assign ${data.assignedToId}`
         : `unassign ${where.assignedToId}`,
   );
 }
 
-const ESCALATED = ["New -> Processing", "assign ai-agent", "Processing -> Open", "unassign ai-agent"];
+const ESCALATED = ["New|Processing -> Processing", "assign ai-agent", "Processing -> Open", "unassign ai-agent"];
 
 describe("autoResolveTicket", () => {
   test("answers from the knowledge base: saves the automatic reply and resolves the ticket", async () => {
     await autoResolveTicket(7);
 
     expect(statusChanges()).toEqual([
-      "New -> Processing",
+      "New|Processing -> Processing",
       "assign ai-agent",
       "Processing -> Resolved",
     ]);
@@ -160,6 +188,65 @@ describe("autoResolveTicket", () => {
     expect(statusChanges()).toEqual(ESCALATED);
   });
 
+  describe("classification", () => {
+    beforeEach(() => {
+      findUnique.mockResolvedValue({
+        subject: "Money",
+        body: "I was charged twice, please send it back.",
+        studentName: null,
+        category: null,
+      });
+    });
+
+    test("classifies an uncategorized ticket before deciding", async () => {
+      classifyAs("GeneralQuestion");
+
+      await autoResolveTicket(7);
+
+      expect(classifications()).toHaveLength(1);
+      expect(updateMany).toHaveBeenCalledWith({
+        where: { id: 7, category: null },
+        data: { category: "GeneralQuestion" },
+      });
+      expect(decisions()).toHaveLength(1);
+      expect(createReply).toHaveBeenCalled();
+    });
+
+    test("sends a ticket classified as a refund request to an agent without asking for a reply", async () => {
+      classifyAs("RefundRequest");
+
+      await autoResolveTicket(7);
+
+      expect(decisions()).toHaveLength(0);
+      expect(statusChanges()).toEqual(ESCALATED);
+      expect(createReply).not.toHaveBeenCalled();
+    });
+
+    test("opens the ticket when the classification fails, without throwing", async () => {
+      generateText.mockRejectedValue(new Error("rate limited"));
+
+      await expect(autoResolveTicket(7)).resolves.toBeUndefined();
+
+      expect(decisions()).toHaveLength(0);
+      expect(statusChanges()).toEqual(ESCALATED);
+    });
+  });
+
+  test("does not classify a ticket that already has a category", async () => {
+    await autoResolveTicket(7);
+
+    expect(classifications()).toHaveLength(0);
+  });
+
+  test("picks up a ticket still Processing, when the job runs again after a crash", async () => {
+    await autoResolveTicket(7);
+
+    expect(updateMany.mock.calls[0]![0].where).toEqual({
+      id: 7,
+      status: { in: ["New", "Processing"] },
+    });
+  });
+
   test("opens the ticket without asking the model when auto-resolve was turned off", async () => {
     process.env.AUTO_RESOLVE = "off";
 
@@ -169,7 +256,7 @@ describe("autoResolveTicket", () => {
     expect(statusChanges()).toEqual(ESCALATED);
   });
 
-  test("does nothing when the ticket is no longer New", async () => {
+  test("does nothing when the ticket is no longer New or Processing", async () => {
     updateMany.mockResolvedValue({ count: 0 });
 
     await autoResolveTicket(7);
@@ -187,7 +274,7 @@ describe("autoResolveTicket", () => {
     await autoResolveTicket(7);
 
     expect(statusChanges()).toEqual([
-      "New -> Processing",
+      "New|Processing -> Processing",
       "assign ai-agent",
       "Processing -> Resolved",
       "unassign ai-agent",
@@ -204,5 +291,31 @@ describe("autoResolveTicket", () => {
 
     expect(generateText).not.toHaveBeenCalled();
     expect(statusChanges()).toEqual(ESCALATED);
+  });
+});
+
+describe("reopenStuckTickets", () => {
+  test("opens the tickets left in Processing for too long and unassigns the AI agent", async () => {
+    findMany.mockResolvedValue([{ id: 3 }, { id: 4 }]);
+    const before = Date.now();
+
+    expect(await reopenStuckTickets()).toBe(2);
+
+    const { where } = findMany.mock.calls[0]![0];
+    expect(where.status).toBe("Processing");
+    expect(before - where.updatedAt.lt.getTime()).toBeGreaterThanOrEqual(STUCK_AFTER_MS - 1000);
+    expect(statusChanges()).toEqual([
+      "Processing -> Open",
+      "unassign ai-agent",
+      "Processing -> Open",
+      "unassign ai-agent",
+    ]);
+  });
+
+  test("does nothing when no ticket is stuck", async () => {
+    findMany.mockResolvedValue([]);
+
+    expect(await reopenStuckTickets()).toBe(0);
+    expect(updateMany).not.toHaveBeenCalled();
   });
 });

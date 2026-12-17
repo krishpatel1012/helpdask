@@ -44,7 +44,7 @@ inboundEmailRouter.post("/", async (req, res) => {
   const parsed = inboundEmailSchema.safeParse(req.body);
   if (!parsed.success) {
     const fields = Object.fromEntries(
-      parsed.error.issues.map((issue) => [issue.path.join("."), issue.message]),
+      parsed.error.issues.map((issue) => [issue.path.join(".") || "body", issue.message]),
     );
     res.status(400).json({ error: "Invalid input", fields });
     return;
@@ -52,26 +52,29 @@ inboundEmailRouter.post("/", async (req, res) => {
 
   const ticket = await createTicketFromEmail(parsed.data);
 
-  // No category from the sender: the AI picks one in the background, so the email service
-  // gets its answer at once. If queuing fails the ticket is still saved (a 500 would make the
-  // service send the email again and create a duplicate); it stays Uncategorized.
-  if (!ticket.category) {
-    await queueTicketClassification(ticket.id).catch((error: unknown) =>
-      console.error(`Queuing the classification of ticket ${ticket.id} failed:`, error),
-    );
-  }
-
-  // Auto-resolve is on: the AI tries to answer it from the knowledge base in the background.
-  // If that can't be queued, the ticket goes straight to the agents, so it is never left New
-  // (hidden from the list).
+  // Auto-resolve is on: the AI tries to answer it from the knowledge base in the background
+  // (and classifies it first when it has no category, so a refund request is never answered
+  // automatically). If that can't be queued, the ticket goes straight to the agents, so it is
+  // never left New (hidden from the list).
+  let classifyLater = !ticket.category;
   if (ticket.status === TicketStatus.New) {
     try {
       await queueTicketAutoResolve(ticket.id);
+      classifyLater = false;
     } catch (error) {
       console.error(`Queuing the auto-resolve of ticket ${ticket.id} failed:`, error);
       await openNewTicket(ticket.id);
       ticket.status = TicketStatus.Open;
     }
+  }
+
+  // No category from the sender and no auto-resolve: the AI picks one in the background, so the
+  // email service gets its answer at once. If queuing fails the ticket is still saved (a 500
+  // would make the service send the email again and create a duplicate); it stays Uncategorized.
+  if (classifyLater) {
+    await queueTicketClassification(ticket.id).catch((error: unknown) =>
+      console.error(`Queuing the classification of ticket ${ticket.id} failed:`, error),
+    );
   }
 
   res.status(201).json({ ticket });

@@ -60,10 +60,23 @@ describe("classifyTicket", () => {
     expect(password).toBeLessThan(technical);
   });
 
+  test("returns the category it saved", async () => {
+    expect(await classifyTicket(7)).toBe("RefundRequest");
+  });
+
+  test("returns the agent's category when one was picked while the model was thinking", async () => {
+    updateMany.mockResolvedValue({ count: 0 });
+    findUnique
+      .mockResolvedValueOnce({ subject: "Hi", body: "Hello", category: null })
+      .mockResolvedValueOnce({ category: "TechnicalQuestion" });
+
+    expect(await classifyTicket(7)).toBe("TechnicalQuestion");
+  });
+
   test("keeps a category that is already set, without calling the model", async () => {
     findUnique.mockResolvedValue({ subject: "Hi", body: "Hello", category: "GeneralQuestion" });
 
-    await classifyTicket(7);
+    expect(await classifyTicket(7)).toBe("GeneralQuestion");
 
     expect(generateText).not.toHaveBeenCalled();
     expect(updateMany).not.toHaveBeenCalled();

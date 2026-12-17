@@ -317,6 +317,9 @@ test.describe("DELETE /api/users/:id", () => {
       data: { name: "Same Email", email: agent.email, password: "Secret-password-1" },
     });
     expect(response.status()).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "This email belonged to a deleted user and can't be used again.",
+    });
   });
 
   test("an agent gets 403", async ({ adminApi, newApi, agent }) => {

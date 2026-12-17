@@ -13,8 +13,18 @@ function isTimeZone(value: string) {
 // The current IANA name for a time zone, so an old alias works in PostgreSQL too: browsers may
 // send "Asia/Calcutta" (Chrome on Windows), which some PostgreSQL builds don't know, while
 // "Asia/Kolkata" works everywhere. Temporal treats two names as equal when they are the same zone.
+// A UTC offset such as "+05:30", "+0530" or "-03" (JavaScript accepts these as time zones too).
+const UTC_OFFSET = /^([+-])(\d{2}):?(\d{2})?$/;
+
 const primaryNames = new Map<string, string>();
 function primaryTimeZone(value: string) {
+  // PostgreSQL reads a bare offset the POSIX way, positive = west of UTC: "+05:30" would be
+  // UTC-5:30. Flip the sign, so "+05:30" reaches it as "-05:30" and means UTC+5:30 as intended.
+  const offset = UTC_OFFSET.exec(value);
+  if (offset) {
+    const [, sign, hours, minutes = "00"] = offset;
+    return `${sign === "+" ? "-" : "+"}${hours}:${minutes}`;
+  }
   const known = primaryNames.get(value);
   if (known) return known;
   const zone = new Temporal.ZonedDateTime(0n, value);
