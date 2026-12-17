@@ -14,6 +14,12 @@ function loadTestEnv() {
   }
 }
 
+function htmlReportOpen(): "always" | "never" | "on-failure" {
+  const value = process.env.PLAYWRIGHT_HTML_OPEN;
+  if (value === "always" || value === "never" || value === "on-failure") return value;
+  return process.env.CI ? "never" : "always";
+}
+
 // Passed to the server as real environment variables, which win over server/.env.
 const testEnv = loadTestEnv();
 const apiUrl = `http://localhost:${testEnv.PORT}`;
@@ -25,8 +31,10 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  // The HTML report goes to e2e-report/ (git-ignored): `bun run test:e2e:report` opens it.
-  reporter: [["list"], ["html", { open: "never", outputFolder: "e2e-report" }]],
+  // The HTML report goes to e2e-report/ (git-ignored). After a local run Playwright serves it,
+  // prints its link (http://localhost:9323) and opens it; Ctrl+C ends the command.
+  // PLAYWRIGHT_HTML_OPEN=never (and CI) skips that; `bun run test:e2e:report` opens it later.
+  reporter: [["list"], ["html", { open: htmlReportOpen(), outputFolder: "e2e-report", port: 9323 }]],
   use: {
     baseURL: `http://localhost:${CLIENT_PORT}`,
     trace: "retain-on-failure",
