@@ -168,11 +168,20 @@ function toColumnFilters(params: TicketListParams): ColumnFiltersState {
   );
 }
 
-export function TicketsPage() {
+type TicketsPageProps = {
+  title?: string;
+  // Only the tickets assigned to the logged-in user (the My tickets page).
+  assignedToMe?: boolean;
+};
+
+export function TicketsPage({ title = "Tickets", assignedToMe = false }: TicketsPageProps) {
   // Filters, sort and page live in the URL (?subject=refund&status=Open&sortBy=subject
   // &sortOrder=asc&page=2), so reloading keeps them. The server filters, sorts and pages.
   const [searchParams, setSearchParams] = useSearchParams();
-  const listParams = parseTicketListParams(searchParams);
+  const listParams: TicketListParams = {
+    ...parseTicketListParams(searchParams),
+    ...(assignedToMe && { assignedTo: "me" as const }),
+  };
   const sorting = toSortingState(listParams);
   const columnFilters = toColumnFilters(listParams);
   const pagination = toPaginationState(listParams);
@@ -286,7 +295,7 @@ export function TicketsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold">Tickets</h1>
+      <h1 className="text-2xl font-semibold">{title}</h1>
 
       <search aria-label="Filter tickets" className="mt-6 flex flex-wrap items-center gap-2">
         <DebouncedInput
@@ -346,11 +355,15 @@ export function TicketsPage() {
           </Alert>
         ) : total === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {filtered ? "No tickets match these filters." : "No tickets yet."}
+            {filtered
+              ? "No tickets match these filters."
+              : assignedToMe
+                ? "No tickets assigned to you yet."
+                : "No tickets yet."}
           </p>
         ) : (
           <div className="overflow-hidden rounded-lg border bg-card">
-            <Table aria-label="Tickets" aria-busy={isPending} className="tabular-nums">
+            <Table aria-label={title} aria-busy={isPending} className="tabular-nums">
               <TableHeader>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <TableRow key={headerGroup.id}>
@@ -431,14 +444,14 @@ export function TicketsPage() {
   );
 }
 
-// The subject opens the ticket's page. The list's filters, sort and page go along as link
-// state, so "Back to tickets" returns to the same view.
+// The subject opens the ticket's page. The list's path, filters, sort and page go along as
+// link state, so "Back to tickets" returns to the same view (Tickets or My tickets).
 function SubjectLink({ ticket }: { ticket: Ticket }) {
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   return (
     <Link
       to={`/tickets/${ticket.id}`}
-      state={{ from: search }}
+      state={{ from: pathname + search }}
       title={ticket.subject}
       className="block max-w-xs truncate font-medium hover:underline"
     >

@@ -449,13 +449,45 @@ describe("TicketDetailPage", () => {
       <Routes>
         <Route path="/tickets/:id" element={<TicketDetailPage />} />
       </Routes>,
-      { route: { pathname: "/tickets/7", state: { from: "?status=Open&page=2" } } },
+      { route: { pathname: "/tickets/7", state: { from: "/tickets?status=Open&page=2" } } },
     );
     await screen.findByRole("heading", { level: 1, name: ticket.subject });
 
     expect(screen.getByRole("link", { name: "Back to tickets" })).toHaveAttribute(
       "href",
       "/tickets?status=Open&page=2",
+    );
+  });
+
+  it("Back to tickets returns to My tickets when opened from there", async () => {
+    mockGet(ticket);
+    renderWithQueryClient(
+      <Routes>
+        <Route path="/tickets/:id" element={<TicketDetailPage />} />
+      </Routes>,
+      { route: { pathname: "/tickets/7", state: { from: "/my-tickets?page=2" } } },
+    );
+    await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+    expect(screen.getByRole("link", { name: "Back to tickets" })).toHaveAttribute(
+      "href",
+      "/my-tickets?page=2",
+    );
+  });
+
+  it("Back to tickets ignores a path that is not a ticket list", async () => {
+    mockGet(ticket);
+    renderWithQueryClient(
+      <Routes>
+        <Route path="/tickets/:id" element={<TicketDetailPage />} />
+      </Routes>,
+      { route: { pathname: "/tickets/7", state: { from: "//example.com/tickets" } } },
+    );
+    await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+    expect(screen.getByRole("link", { name: "Back to tickets" })).toHaveAttribute(
+      "href",
+      "/tickets",
     );
   });
 

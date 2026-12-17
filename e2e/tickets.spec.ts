@@ -577,6 +577,45 @@ test.describe("assigning tickets", () => {
     expect((await response.json()).ticket.assignedTo.id).toBe(agent.id);
   });
 
+  test("assignedTo=me lists only the tickets assigned to the logged-in user", async ({
+    request,
+    adminApi,
+    newApi,
+    agent,
+  }) => {
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+    const before = await (await agentApi.get("/api/dashboard")).json();
+    const mine = await createTicket(request);
+    const unassigned = await createTicket(request);
+    const admins = await createTicket(request);
+    expect(
+      (await agentApi.patch(`/api/tickets/${mine.id}`, { data: { assignedToId: agent.id } })).status(),
+    ).toBe(200);
+    const { user: adminUser } = await (await adminApi.get("/api/me")).json();
+    await adminApi.patch(`/api/tickets/${admins.id}`, { data: { assignedToId: adminUser.id } });
+
+    const response = await agentApi.get(`/api/tickets?assignedTo=me&${ALL}`);
+
+    expect(response.status()).toBe(200);
+    const { tickets, total } = await response.json();
+    const ids = tickets.map((t: { id: number }) => t.id);
+    expect(ids).toContain(mine.id);
+    expect(ids).not.toContain(unassigned.id);
+    expect(ids).not.toContain(admins.id);
+    expect(total).toBe(tickets.length);
+    // The sidebar count: Open tickets assigned to the agent.
+    const after = await (await agentApi.get("/api/dashboard")).json();
+    expect(after.myOpenTickets).toBe(before.myOpenTickets + 1);
+
+    const invalid = await agentApi.get("/api/tickets?assignedTo=someone-else");
+    expect(invalid.status()).toBe(400);
+    expect(await invalid.json()).toEqual({
+      error: "Invalid input",
+      fields: { assignedTo: "Unknown assignee." },
+    });
+  });
+
   test("rejects an unknown or deleted agent, or a bad body, with 400", async ({
     request,
     adminApi,

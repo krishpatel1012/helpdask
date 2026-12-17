@@ -81,6 +81,9 @@ export const ticketListParamsSchema = z.object({
   status: z.enum(EDITABLE_STATUSES, { error: "Unknown status." }).optional(),
   // "ai": the tickets the dashboard counts as resolved automatically.
   resolvedBy: z.enum(["ai"], { error: "Unknown resolver." }).optional(),
+  // "me": only the tickets assigned to the logged-in user. Set by the My tickets page, not
+  // read from the URL.
+  assignedTo: z.enum(["me"], { error: "Unknown assignee." }).optional(),
   sortBy: z.enum(TICKET_SORT_FIELDS, { error: "Unknown sort field." }).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"], { error: "Sort order must be asc or desc." }).default("desc"),
   // 1-based. A page past the end returns no tickets (and the real total).
