@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
+import { Route, Routes, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
 import { type Ticket, TicketCategory, type TicketPage, TicketStatus } from "../lib/tickets";
@@ -596,6 +597,52 @@ describe("TicketsPage", () => {
 
       expect(await screen.findByText("No tickets yet.")).toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: "Pagination" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("My tickets", () => {
+    // Shows the link state the detail page receives.
+    function DetailStub() {
+      const { state } = useLocation();
+      return <p>from: {String(state?.from)}</p>;
+    }
+
+    function renderMyTickets(route = "/my-tickets") {
+      return renderWithQueryClient(
+        <Routes>
+          <Route path="/my-tickets" element={<TicketsPage title="My tickets" assignedToMe />} />
+          <Route path="/tickets/:id" element={<DetailStub />} />
+        </Routes>,
+        { route },
+      );
+    }
+
+    it("asks only for the tickets assigned to the logged-in user", async () => {
+      const get = mockTickets([newest]);
+      renderMyTickets();
+
+      expect(screen.getByRole("heading", { level: 1, name: "My tickets" })).toBeInTheDocument();
+      await screen.findByRole("table", { name: "My tickets" });
+      expect(get).toHaveBeenCalledWith("/tickets", {
+        params: { ...DEFAULT_PARAMS, assignedTo: "me" },
+        signal: expect.any(AbortSignal),
+      });
+    });
+
+    it("says when nothing is assigned to the user", async () => {
+      mockTickets([]);
+      renderMyTickets();
+
+      expect(await screen.findByText("No tickets assigned to you yet.")).toBeInTheDocument();
+    });
+
+    it("passes its own path and filters to the ticket page", async () => {
+      mockTickets([newest]);
+      renderMyTickets("/my-tickets?status=Open");
+
+      fireEvent.click(await screen.findByRole("link", { name: newest.subject }));
+
+      expect(await screen.findByText("from: /my-tickets?status=Open")).toBeInTheDocument();
     });
   });
 });

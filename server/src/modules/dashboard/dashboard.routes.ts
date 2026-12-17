@@ -17,5 +17,5 @@ dashboardRouter.get("/", async (req, res) => {
     res.status(400).json(invalidInput(parsed.error));
     return;
   }
-  res.json(await getDashboardStats(parsed.data));
+  res.json(await getDashboardStats(parsed.data, res.locals.user.id));
 });

@@ -158,20 +158,26 @@ const hiddenStatuses = [TicketStatus.New, TicketStatus.Processing];
 // One page of the tickets matching every given filter, in the requested order, and how many
 // match in total. Text filters are
 // case-insensitive "contains" matches. The id breaks ties (same subject, status, or
-// creation millisecond) so the order is stable between requests.
-export async function listTickets({
-  subject,
-  sender,
-  category,
-  status,
-  resolvedBy,
-  sortBy,
-  sortOrder,
-  page,
-  pageSize,
-}: ListTicketsQuery) {
+// creation millisecond) so the order is stable between requests. `userId` is the logged-in
+// user, for assignedTo "me".
+export async function listTickets(
+  {
+    subject,
+    sender,
+    category,
+    status,
+    resolvedBy,
+    assignedTo,
+    sortBy,
+    sortOrder,
+    page,
+    pageSize,
+  }: ListTicketsQuery,
+  userId: string,
+) {
   const where: Prisma.TicketWhereInput = {
     status: status ?? { notIn: hiddenStatuses },
+    assignedToId: assignedTo === "me" ? userId : undefined,
     // Resolved by AI: the same rule as the dashboard's resolvedByAi count.
     AND:
       resolvedBy === "ai"

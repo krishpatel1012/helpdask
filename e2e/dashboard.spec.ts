@@ -18,6 +18,7 @@ test.describe("GET /api/dashboard", () => {
     // Fails when a new field is exposed, so that it gets reviewed.
     expect(Object.keys(before).sort()).toEqual([
       "averageResolutionSeconds",
+      "myOpenTickets",
       "openTickets",
       "resolvedByAi",
       "resolvedByAiPercent",

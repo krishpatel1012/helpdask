@@ -5,6 +5,8 @@ import { api } from "./api";
 export type DashboardStats = {
   totalTickets: number;
   openTickets: number;
+  // Open tickets assigned to the logged-in user.
+  myOpenTickets: number;
   // Resolved / Closed tickets still assigned to the AI agent.
   resolvedByAi: number;
   // resolvedByAi out of totalTickets, one decimal.

@@ -9,6 +9,7 @@ import { DashboardStats } from "./DashboardStats";
 const stats: Stats = {
   totalTickets: 1250,
   openTickets: 42,
+  myOpenTickets: 3,
   resolvedByAi: 300,
   resolvedByAiPercent: 24,
   averageResolutionSeconds: 3 * 3600 + 20 * 60,

@@ -16,6 +16,7 @@ const ticketsPerDay = Array.from({ length: 30 }, (_, i) => {
 const stats: DashboardStats = {
   totalTickets: 4,
   openTickets: 4,
+  myOpenTickets: 1,
   resolvedByAi: 0,
   resolvedByAiPercent: 0,
   averageResolutionSeconds: null,

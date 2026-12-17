@@ -29,7 +29,7 @@ export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
 
 // GET /api/tickets?subject=refund&sender=riya&category=RefundRequest&status=Open&resolvedBy=ai
-//   &sortBy=subject&sortOrder=asc&page=2&pageSize=20
+//   &assignedTo=me&sortBy=subject&sortOrder=asc&page=2&pageSize=20
 // Every filter is optional; the default is the first 20 tickets, newest first.
 export const listTicketsQuerySchema = z.object({
   subject: searchText,
@@ -39,6 +39,9 @@ export const listTicketsQuerySchema = z.object({
   status: z.enum(editableStatuses, { error: "Unknown status." }).optional(),
   // "ai": the tickets the dashboard counts as resolved automatically.
   resolvedBy: z.enum(["ai"], { error: "Unknown resolver." }).optional(),
+  // "me": only the tickets assigned to the logged-in user (the My tickets page). No user ids,
+  // so the param can't list another agent's tickets.
+  assignedTo: z.enum(["me"], { error: "Unknown assignee." }).optional(),
   sortBy: z.enum(ticketSortFields, { error: "Unknown sort field." }).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"], { error: "Sort order must be asc or desc." }).default("desc"),
   // 1-based. A page past the end returns no tickets (and the real total).

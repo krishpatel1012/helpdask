@@ -54,7 +54,11 @@ export function TicketDetailPage() {
   );
 }
 
-// Back to the list, with the filters, sort and page it had when the subject was clicked.
+// The lists a ticket can be opened from: path plus search, e.g. "/my-tickets?page=2".
+const LIST_PATH = /^\/(my-)?tickets(\?|$)/;
+
+// Back to the list (Tickets or My tickets), with the filters, sort and page it had when the
+// subject was clicked. Anything else in the state goes back to /tickets.
 function BackLink() {
   const { state } = useLocation();
   const from =
@@ -63,7 +67,7 @@ function BackLink() {
       : "";
   return (
     <Link
-      to={`/tickets${from}`}
+      to={LIST_PATH.test(from) ? from : "/tickets"}
       className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2" })}
     >
       <ArrowLeft aria-hidden />

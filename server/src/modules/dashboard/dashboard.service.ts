@@ -12,6 +12,8 @@ export const CHART_DAYS = 30;
 // The numbers on the dashboard (GET /api/dashboard):
 // - totalTickets: every ticket, including New / Processing ones auto-resolve is working on.
 // - openTickets: tickets waiting for an agent (status Open).
+// - myOpenTickets: Open tickets assigned to the logged-in user (`userId`), for the sidebar's
+//   "My tickets" link.
 // - resolvedByAi: Resolved or Closed tickets still assigned to the AI agent (auto-resolve
 //   unassigns it from the tickets it can't resolve).
 // - resolvedByAiPercent: resolvedByAi out of totalTickets, rounded to one decimal; 0 when there
@@ -21,12 +23,13 @@ export const CHART_DAYS = 30;
 // - ticketsPerDay: how many tickets arrived on each of the last 30 days, oldest first (today
 //   last), days counted in `timeZone`; days without tickets have count 0.
 // One transaction, so all numbers come from the same snapshot.
-export async function getDashboardStats({ timeZone }: DashboardQuery) {
-  const [totalTickets, openTickets, resolvedByAi, average, ticketsPerDay] =
+export async function getDashboardStats({ timeZone }: DashboardQuery, userId: string) {
+  const [totalTickets, openTickets, resolvedByAi, myOpenTickets, average, ticketsPerDay] =
     await prisma.$transaction([
       prisma.ticket.count(),
       prisma.ticket.count({ where: { status: TicketStatus.Open } }),
       prisma.ticket.count({ where: { status: { in: doneStatuses }, assignedToId: AI_AGENT_ID } }),
+      prisma.ticket.count({ where: { status: TicketStatus.Open, assignedToId: userId } }),
       prisma.$queryRaw<{ seconds: number | null }[]>`
         SELECT AVG(EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")))::float8 AS seconds
         FROM "ticket"
@@ -48,6 +51,7 @@ export async function getDashboardStats({ timeZone }: DashboardQuery) {
   return {
     totalTickets,
     openTickets,
+    myOpenTickets,
     resolvedByAi,
     resolvedByAiPercent: totalTickets ? Math.round((resolvedByAi / totalTickets) * 1000) / 10 : 0,
     averageResolutionSeconds: seconds == null ? null : Math.round(seconds),

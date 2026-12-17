@@ -15,9 +15,14 @@ const perDay = [
   { date: "2026-12-16", count: 4 },
 ];
 
-// count() answers, in the order the service asks: total, open, resolved by the AI agent.
-function counts(total: number, open: number, byAi: number) {
-  count.mockResolvedValueOnce(total).mockResolvedValueOnce(open).mockResolvedValueOnce(byAi);
+// count() answers, in the order the service asks: total, open, resolved by the AI agent,
+// open and assigned to the logged-in user.
+function counts(total: number, open: number, byAi: number, mine = 0) {
+  count
+    .mockResolvedValueOnce(total)
+    .mockResolvedValueOnce(open)
+    .mockResolvedValueOnce(byAi)
+    .mockResolvedValueOnce(mine);
 }
 
 // $queryRaw answers, in order: the average resolution time, then the tickets per day.
@@ -37,13 +42,14 @@ beforeEach(() => {
 });
 
 describe("getDashboardStats", () => {
-  test("counts all tickets, open ones, those the AI agent resolved, and tickets per day", async () => {
-    counts(30, 12, 7);
+  test("counts all tickets, open ones, those the AI agent resolved, mine, and tickets per day", async () => {
+    counts(30, 12, 7, 3);
     raw(7265.6);
 
-    expect(await getDashboardStats({ timeZone: "Asia/Kolkata" })).toEqual({
+    expect(await getDashboardStats({ timeZone: "Asia/Kolkata" }, "user-1")).toEqual({
       totalTickets: 30,
       openTickets: 12,
+      myOpenTickets: 3,
       resolvedByAi: 7,
       resolvedByAiPercent: 23.3,
       averageResolutionSeconds: 7266,
@@ -53,6 +59,7 @@ describe("getDashboardStats", () => {
       [],
       [{ where: { status: "Open" } }],
       [{ where: { status: { in: ["Resolved", "Closed"] }, assignedToId: "ai-agent" } }],
+      [{ where: { status: "Open", assignedToId: "user-1" } }],
     ]);
   });
 
@@ -60,7 +67,7 @@ describe("getDashboardStats", () => {
     counts(1, 1, 0);
     raw(null);
 
-    await getDashboardStats({ timeZone: "Asia/Kolkata" });
+    await getDashboardStats({ timeZone: "Asia/Kolkata" }, "user-1");
 
     const { sql, values } = rawCall(1);
     expect(sql).toContain("generate_series");
@@ -75,7 +82,7 @@ describe("getDashboardStats", () => {
     counts(0, 0, 0);
     raw(null);
 
-    expect(await getDashboardStats({ timeZone: "UTC" })).toMatchObject({
+    expect(await getDashboardStats({ timeZone: "UTC" }, "user-1")).toMatchObject({
       totalTickets: 0,
       resolvedByAiPercent: 0,
       averageResolutionSeconds: null,
