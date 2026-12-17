@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/bun";
+import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
@@ -29,6 +30,28 @@ app.use("/api/dashboard", dashboardRouter);
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found" });
 });
+
+// In production (Railway) this server also serves the built client, so the app and the API
+// share one origin as in development. In development Vite serves the client instead.
+if (process.env.NODE_ENV === "production") {
+  const clientDist = join(import.meta.dir, "..", "..", "client", "dist");
+  app.use(
+    express.static(clientDist, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        // Vite puts a content hash in every file name under assets/, so they never change.
+        if (filePath.includes(join("dist", "assets"))) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      },
+    }),
+  );
+  // Every other path is a client route (e.g. /tickets/12 after a reload): send the app.
+  app.get("/{*splat}", (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(join(clientDist, "index.html"));
+  });
+}
 
 // Express 5 passes errors from async handlers here automatically.
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

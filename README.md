@@ -59,3 +59,31 @@ bunx playwright install chromium
 
 bun run test:e2e
 ```
+
+## Deploy to Railway
+The app runs as one Railway service: the server serves the API and the built client from the same domain. Railway builds the root `Dockerfile`; `railway.json` runs the migrations and the admin seed before each deploy and checks `/api/health`.
+
+1. Push the repository to GitHub.
+2. In Railway, create a project, add **PostgreSQL** (+ New > Database > PostgreSQL), then add a service from the GitHub repo.
+3. In the service's **Settings > Networking**, generate a domain (e.g. `ticket-man.up.railway.app`).
+4. In the service's **Variables**, set:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+| `DATABASE_URL_UNPOOLED` | `${{Postgres.DATABASE_URL}}` (Railway has no pooler, so both are the same) |
+| `BETTER_AUTH_URL` | `https://<your domain>` |
+| `TRUSTED_ORIGINS` | `https://<your domain>` |
+| `BETTER_AUTH_SECRET` | new random value: `openssl rand -base64 32` |
+| `INBOUND_EMAIL_SECRET` | new random value: `openssl rand -hex 32` |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | the first admin (required: the pre-deploy step fails without them) |
+| `IP_ADDRESS_HEADER` | `x-real-ip` (Railway's client IP header, for the sign-in rate limit) |
+| `GROQ_API_KEY` | optional: turns on the AI features |
+| `AUTO_RESOLVE` | optional: `on` to auto-resolve new tickets (needs `GROQ_API_KEY`) |
+| `SENTRY_DSN`, `VITE_SENTRY_DSN` | optional: error reporting (server, client) |
+
+`PORT` and `NODE_ENV` are set by Railway and the `Dockerfile`. Changing `VITE_SENTRY_DSN` needs a rebuild (it is baked into the client).
+
+5. Deploy. The deploy log shows the migrations and `Created admin: ...`; the service is live when `/api/health` returns `{"status":"ok","database":"ok"}`. Sign in at `https://<your domain>`.
+
+The email service's webhook URL is `https://<your domain>/api/webhooks/inbound-email`, with `INBOUND_EMAIL_SECRET` in the `x-webhook-secret` header.

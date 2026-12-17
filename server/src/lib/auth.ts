@@ -22,6 +22,11 @@ export const auth = betterAuth({
   trustedOrigins,
   // Off in development and Playwright tests, where repeated logins would hit the limit.
   rateLimit: { enabled: process.env.NODE_ENV === "production" },
+  // The header the host's proxy puts the client IP in (Railway: x-real-ip), so each user gets
+  // their own rate limit. Unset = Better Auth's default (x-forwarded-for).
+  ...(process.env.IP_ADDRESS_HEADER
+    ? { advanced: { ipAddress: { ipAddressHeaders: [process.env.IP_ADDRESS_HEADER.trim()] } } }
+    : {}),
   user: {
     additionalFields: {
       // Soft delete (see schema.prisma). Set only by DELETE /api/users/:id.

@@ -1,0 +1,13 @@
+**/node_modules
+**/.env
+**/.env.test
+client/dist
+server/src/generated
+.git
+.github
+.claude
+.agents
+e2e
+playwright-report
+test-results
+*.log
