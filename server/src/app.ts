@@ -3,6 +3,7 @@ import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
+import { blockAuthEndpoints } from "./middleware/block-auth-endpoints";
 import { dashboardRouter } from "./modules/dashboard";
 import { healthRouter } from "./routes/health";
 import { inboundEmailRouter } from "./modules/inbound-email";
@@ -12,6 +13,8 @@ import { usersRouter } from "./modules/users";
 
 export const app = express();
 
+// Better Auth endpoints that would skip the app's rules (impersonation, hard delete, ...).
+app.use("/api/auth", blockAuthEndpoints);
 // Better Auth must be mounted BEFORE express.json(): it reads the raw body itself.
 app.all("/api/auth/*splat", toNodeHandler(auth));
 

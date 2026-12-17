@@ -126,14 +126,11 @@ test.describe("admin endpoints", () => {
     const posts: Record<string, object> = {
       "create-user": { ...newUser, role: Role.Admin },
       "set-role": { userId, role: Role.Admin },
-      "update-user": { userId, data: { name: "Changed" } },
       "set-user-password": { userId, newPassword: "Changed-password-1" },
       "ban-user": { userId },
       "unban-user": { userId },
-      "impersonate-user": { userId },
       "list-user-sessions": { userId },
       "revoke-user-sessions": { userId },
-      "remove-user": { userId },
     };
     const statuses: Record<string, number> = {
       "list-users": (await api.get("/api/auth/admin/list-users")).status(),
@@ -182,24 +179,48 @@ test.describe("admin endpoints", () => {
       data: { userId: agent.id, role: Role.Admin },
     });
     expect(setRole.status()).toBe(403);
-    // The endpoint for editing your own profile must not accept a role.
+    // The endpoint for editing your own profile is closed.
     const updateUser = await api.post("/api/auth/update-user", { data: { role: Role.Admin } });
-    expect(updateUser.status()).toBe(400);
+    expect(updateUser.status()).toBe(404);
 
     const me = await (await api.get("/api/me")).json();
     expect(me.user.role).toBe(Role.Agent);
   });
 
-  test("an admin cannot ban or delete their own account", async ({ newApi, adminApi }) => {
+  test("an admin cannot ban their own account", async ({ newApi, adminApi }) => {
     const user = await createUser(adminApi, { role: Role.Admin });
     const api = await newApi();
     await signInByApi(api, user);
 
-    for (const name of ["ban-user", "remove-user"]) {
-      const response = await api.post(`/api/auth/admin/${name}`, { data: { userId: user.id } });
-      expect(response.status(), name).toBe(400);
-    }
+    const response = await api.post("/api/auth/admin/ban-user", { data: { userId: user.id } });
+    expect(response.status()).toBe(400);
     await expectLoggedIn(api, user);
+  });
+
+  // They would skip the app's rules: acting as another user (even the AI agent), deleting a
+  // user for good instead of the soft delete, renaming without the name rules.
+  test("the endpoints that skip the app's rules are closed, even for admins", async ({
+    adminApi,
+    agent,
+  }) => {
+    const posts: Record<string, object> = {
+      "/admin/impersonate-user": { userId: "ai-agent" },
+      "/admin/stop-impersonating": {},
+      "/admin/remove-user": { userId: agent.id },
+      "/admin/update-user": { userId: agent.id, data: { name: "x" } },
+      "/update-user": { name: "" },
+      // Spelled differently, still the same endpoints.
+      "/Admin/Impersonate-User/": { userId: agent.id },
+      "/admin//remove%2Duser": { userId: agent.id },
+    };
+    for (const [path, data] of Object.entries(posts)) {
+      expect.soft((await adminApi.post(`/api/auth${path}`, { data })).status(), path).toBe(404);
+    }
+
+    const users = (await (await adminApi.get("/api/users")).json()).users as { id: string; name: string }[];
+    expect(users.find((user) => user.id === agent.id)?.name).toBe(agent.name);
+    const me = await (await adminApi.get("/api/me")).json();
+    expect(me.user.id).not.toBe("ai-agent");
   });
 
   test("duplicate email and unknown role are rejected when creating a user", async ({

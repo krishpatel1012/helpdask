@@ -24,7 +24,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { type User, updateUser, updateUserSchema } from "../lib/users";
+import { emailTakenMessage, type User, updateUser, updateUserSchema } from "../lib/users";
 
 // Pencil button for a users-table row; opens a form pre-filled with the user's name and
 // email. The role is not editable here.
@@ -77,7 +77,7 @@ function EditUserForm({ user, onSaved }: { user: User; onSaved: () => void }) {
     },
     onError: (error) => {
       if (isAxiosError(error) && error.response?.status === 409) {
-        setError("email", { message: "A user with this email already exists." });
+        setError("email", { message: emailTakenMessage(error) });
         return;
       }
       setError("root.server", { message: "Could not save the changes. Please try again." });

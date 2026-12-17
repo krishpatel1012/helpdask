@@ -113,7 +113,6 @@ test.describe("admin changes a user who is logged in", () => {
   const actions = [
     { name: "revoking all sessions", path: "/admin/revoke-user-sessions" },
     { name: "banning the user", path: "/admin/ban-user" },
-    { name: "deleting the user", path: "/admin/remove-user" },
   ];
   for (const { name, path } of actions) {
     test(`${name} logs the user out`, async ({ page, context, adminApi, agent }) => {

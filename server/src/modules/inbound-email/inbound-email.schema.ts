@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TicketCategory } from "../../generated/prisma/enums";
+import { emailBody } from "./html-to-text";
 
 // The email format the webhook accepts. It does not depend on an email service:
 // when one is chosen, map its inbound webhook payload to this shape.
@@ -25,7 +26,8 @@ export const inboundEmailSchema = z
     // none: the ticket stays Uncategorized until the AI sets it.
     category: z.enum(TicketCategory, { error: "Unknown category." }).optional(),
   })
-  .refine((email) => !!email.text?.trim() || !!email.html?.trim(), {
+  // The text of the HTML counts, not its tags: "<p><img src=x></p>" would make an empty ticket.
+  .refine((email) => emailBody(email) !== "", {
     error: "The email needs a text or HTML body.",
     path: ["body"],
   });

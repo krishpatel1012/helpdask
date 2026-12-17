@@ -106,6 +106,23 @@ describe("CreateUserDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("says so when the email belonged to a deleted user", async () => {
+    const message = "This email belonged to a deleted user and can't be used again.";
+    vi.spyOn(api, "post").mockRejectedValue(
+      new AxiosError("Conflict", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 409,
+        data: { error: message },
+      } as AxiosResponse),
+    );
+    renderWithQueryClient(<CreateUserDialog />);
+    await openDialog();
+
+    fill(valid);
+    submit();
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
   it("clears an error as soon as the field is fixed", async () => {
     renderWithQueryClient(<CreateUserDialog />);
     await openDialog();

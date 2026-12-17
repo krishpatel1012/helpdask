@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { createUser, createUserSchema } from "../lib/users";
+import { createUser, createUserSchema, emailTakenMessage } from "../lib/users";
 
 // "New user" button that opens a form to create an agent account.
 export function CreateUserDialog() {
@@ -66,7 +66,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
     },
     onError: (error) => {
       if (isAxiosError(error) && error.response?.status === 409) {
-        setError("email", { message: "A user with this email already exists." });
+        setError("email", { message: emailTakenMessage(error) });
         return;
       }
       setError("root.server", { message: "Could not create the user. Please try again." });

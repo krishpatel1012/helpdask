@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/bun";
 import { PgBoss } from "pg-boss";
-import { autoResolveTicket } from "../modules/tickets/auto-resolve.service";
+import { autoResolveTicket, reopenStuckTickets } from "../modules/tickets/auto-resolve.service";
 import { classifyTicket } from "../modules/tickets/classify.service";
 
 // Background jobs with pg-boss: a job queue stored in PostgreSQL (its own "pgboss" schema,
@@ -20,6 +20,16 @@ type AutoResolveTicketJob = { ticketId: number };
 
 let started = false;
 
+// How often to look for tickets auto-resolve left in Processing (see reopenStuckTickets).
+const STUCK_CHECK_INTERVAL_MS = 10 * 60_000;
+let stuckCheck: ReturnType<typeof setInterval> | undefined;
+
+function checkStuckTickets() {
+  reopenStuckTickets().catch((error: unknown) =>
+    console.error("Opening tickets left in Processing failed:", error),
+  );
+}
+
 // Starts the job queue and its workers. Called once by src/index.ts before the server listens.
 export async function startJobs() {
   await boss.start();
@@ -38,17 +48,27 @@ export async function startJobs() {
   // only covers a crash in the middle of a job.
   await boss.createQueue(AUTO_RESOLVE_TICKET, { retryLimit: 1, retryDelay: 30 });
   await boss.work<AutoResolveTicketJob>(AUTO_RESOLVE_TICKET, async ([job]) => {
+    const { ticketId } = job!.data;
     try {
-      await autoResolveTicket(job!.data.ticketId);
+      await autoResolveTicket(ticketId);
     } catch (error) {
       Sentry.captureException(error, { tags: { job: AUTO_RESOLVE_TICKET } });
       throw error;
     }
+    // Auto-resolve classifies the ticket itself. If that failed (or auto-resolve was turned off)
+    // it is still uncategorized: the classify job, with its retries, picks it up. It does nothing
+    // when the ticket already has a category.
+    await queueTicketClassification(ticketId).catch((error: unknown) =>
+      console.error(`Queuing the classification of ticket ${ticketId} failed:`, error),
+    );
   });
   started = true;
+  checkStuckTickets();
+  stuckCheck = setInterval(checkStuckTickets, STUCK_CHECK_INTERVAL_MS);
 }
 
 export async function stopJobs() {
+  clearInterval(stuckCheck);
   if (started) await boss.stop();
 }
 

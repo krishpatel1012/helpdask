@@ -6,6 +6,7 @@ import { AI_AGENT_ID } from "../../lib/ai-agent";
 import { prisma } from "../../lib/db";
 import { autoResolveEnabled, knowledgeBase } from "../../lib/knowledge-base";
 import { TicketCategory, TicketStatus } from "../../generated/prisma/enums";
+import { classifyTicket } from "./classify.service";
 import { MAX_REPLY_LENGTH } from "./tickets.schema";
 
 // Added around every automatic reply, as the knowledge base asks (address the student by first
@@ -130,11 +131,14 @@ async function draftReply(ticket: { subject: string; body: string; studentName: 
 // Tries to answer a New ticket from the knowledge base. Run by a background job (lib/jobs.ts).
 // New → Processing (assigned to the AI agent) → Resolved (still assigned to the AI agent; the
 // answer is saved as an automatic reply, not emailed until the email service is chosen) or Open
-// and Unassigned (left for an agent). Never throws: on any error the ticket
-// goes to Open, since escalating is always safe.
+// and Unassigned (left for an agent). A ticket without a category is classified first, so a
+// refund request is never answered automatically. Never throws unless the database fails while
+// escalating: on any other error the ticket goes to Open, since escalating is always safe.
 export async function autoResolveTicket(ticketId: number) {
+  // Processing too: when the server stopped in the middle of a job, pg-boss runs it again once it
+  // expires, and the ticket is still Processing. Otherwise it would stay hidden from the list.
   const claimed = await prisma.ticket.updateMany({
-    where: { id: ticketId, status: TicketStatus.New },
+    where: { id: ticketId, status: { in: [TicketStatus.New, TicketStatus.Processing] } },
     data: { status: TicketStatus.Processing },
   });
   if (claimed.count === 0) return;
@@ -150,8 +154,15 @@ export async function autoResolveTicket(ticketId: number) {
       select: { subject: true, body: true, studentName: true, category: true },
     });
     if (!ticket) return;
+    if (!autoResolveEnabled()) {
+      await escalate(ticketId);
+      return;
+    }
+    // No category from the sender: classify it now, before deciding, rather than in a separate
+    // job running at the same time. A failed classification throws, and the catch escalates.
+    const category = ticket.category ?? (await classifyTicket(ticketId));
     // Refunds always need a person; no need to ask the model.
-    if (!autoResolveEnabled() || ticket.category === TicketCategory.RefundRequest) {
+    if (category === TicketCategory.RefundRequest) {
       await escalate(ticketId);
       return;
     }
@@ -184,4 +195,27 @@ export async function autoResolveTicket(ticketId: number) {
     );
     await escalate(ticketId);
   }
+}
+
+// A ticket still Processing after this long was left behind: pg-boss expires a job after
+// 15 minutes and retries it once, so both attempts are over by then.
+export const STUCK_AFTER_MS = 45 * 60_000;
+
+// Sends tickets that were left in Processing (both job attempts failed, e.g. the database was
+// down while escalating) to an agent: Open and Unassigned, as for any escalation. Without this
+// they would stay hidden from the ticket list. Run when the server starts and every few minutes
+// (lib/jobs.ts). Returns how many it opened.
+export async function reopenStuckTickets() {
+  const stuck = await prisma.ticket.findMany({
+    where: {
+      status: TicketStatus.Processing,
+      updatedAt: { lt: new Date(Date.now() - STUCK_AFTER_MS) },
+    },
+    select: { id: true },
+  });
+  for (const { id } of stuck) {
+    console.error(`Ticket ${id} was left in Processing by auto-resolve: opening it for an agent.`);
+    await escalate(id);
+  }
+  return stuck.length;
 }
