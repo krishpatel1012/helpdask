@@ -57,7 +57,17 @@ export function DashboardStats() {
       <Stat
         label="Resolved automatically"
         value={data.resolvedByAi.toLocaleString()}
-        footer={`${data.resolvedByAiPercent}% of all tickets`}
+        footer={
+          <>
+            <div>{data.resolvedByAiPercent}% of all tickets</div>
+            <Link
+              to="/tickets?resolvedBy=ai"
+              className="mt-1 inline-block font-medium text-primary hover:underline"
+            >
+              View tickets resolved automatically
+            </Link>
+          </>
+        }
       />
       <Stat
         label="Average resolution time"

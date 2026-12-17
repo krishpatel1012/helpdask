@@ -79,6 +79,8 @@ export const ticketListParamsSchema = z.object({
   sender: searchText,
   category: z.enum(TicketCategory, { error: "Unknown category." }).optional(),
   status: z.enum(EDITABLE_STATUSES, { error: "Unknown status." }).optional(),
+  // "ai": the tickets the dashboard counts as resolved automatically.
+  resolvedBy: z.enum(["ai"], { error: "Unknown resolver." }).optional(),
   sortBy: z.enum(TICKET_SORT_FIELDS, { error: "Unknown sort field." }).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"], { error: "Sort order must be asc or desc." }).default("desc"),
   // 1-based. A page past the end returns no tickets (and the real total).
@@ -111,6 +113,11 @@ export function parseTicketListParams(params: URLSearchParams): TicketListParams
     const parsed = ticketListParamsSchema.shape[key].safeParse(params.get(key) ?? undefined);
     if (parsed.success && parsed.data) Object.assign(result, { [key]: parsed.data });
   }
+  // Not a column filter: set by the dashboard's "Resolved automatically" link.
+  const resolvedBy = ticketListParamsSchema.shape.resolvedBy.safeParse(
+    params.get("resolvedBy") ?? undefined,
+  );
+  if (resolvedBy.success && resolvedBy.data) result.resolvedBy = resolvedBy.data;
   const sort = ticketListParamsSchema.pick({ sortBy: true, sortOrder: true }).safeParse({
     sortBy: params.get("sortBy") ?? undefined,
     sortOrder: params.get("sortOrder") ?? undefined,

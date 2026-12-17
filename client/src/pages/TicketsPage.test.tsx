@@ -418,9 +418,51 @@ describe("TicketsPage", () => {
       expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
     });
 
+    it("asks for the tickets resolved automatically, and keeps that filter with the others", async () => {
+      const get = mockTickets([middle]);
+      renderTicketsPage("/tickets?resolvedBy=ai");
+      await screen.findByText(middle.subject);
+
+      expect(get).toHaveBeenCalledWith(...calledWith({ resolvedBy: "ai" }));
+      expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+
+      await choose(statusFilter(), "Closed");
+      await waitFor(() =>
+        expect(get).toHaveBeenLastCalledWith(...calledWith({ resolvedBy: "ai", status: "Closed" })),
+      );
+    });
+
+    it("removes the resolved automatically filter on its own", async () => {
+      const get = mockTickets([middle]);
+      renderTicketsPage("/tickets?resolvedBy=ai&status=Resolved");
+      await screen.findByText(middle.subject);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Remove filter: Resolved automatically" }),
+      );
+
+      await waitFor(() =>
+        expect(get).toHaveBeenLastCalledWith(...calledWith({ status: "Resolved" })),
+      );
+      expect(
+        screen.queryByRole("button", { name: "Remove filter: Resolved automatically" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("clears the resolved automatically filter with the others", async () => {
+      const get = mockTickets([middle]);
+      renderTicketsPage("/tickets?resolvedBy=ai&subject=video");
+      await screen.findByText(middle.subject);
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+
+      await waitFor(() => expect(get).toHaveBeenLastCalledWith(...calledWith({})));
+      expect(subjectFilter()).toHaveValue("");
+    });
+
     it("ignores invalid filters in the URL", async () => {
       const get = mockTickets([newest]);
-      renderTicketsPage(`/tickets?status=Deleted&category=none&subject=${"x".repeat(201)}&sender=%20%20`);
+      renderTicketsPage(`/tickets?status=Deleted&category=none&subject=${"x".repeat(201)}&sender=%20%20&resolvedBy=agent`);
       await screen.findByText(newest.subject);
 
       expect(get).toHaveBeenCalledWith(...calledWith({}));

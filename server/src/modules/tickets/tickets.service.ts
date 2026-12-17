@@ -164,6 +164,7 @@ export async function listTickets({
   sender,
   category,
   status,
+  resolvedBy,
   sortBy,
   sortOrder,
   page,
@@ -171,6 +172,11 @@ export async function listTickets({
 }: ListTicketsQuery) {
   const where: Prisma.TicketWhereInput = {
     status: status ?? { notIn: hiddenStatuses },
+    // Resolved by AI: the same rule as the dashboard's resolvedByAi count.
+    AND:
+      resolvedBy === "ai"
+        ? [{ status: { in: [TicketStatus.Resolved, TicketStatus.Closed] }, assignedToId: AI_AGENT_ID }]
+        : undefined,
     category,
     subject: subject ? { contains: literal(subject), mode: "insensitive" } : undefined,
     OR: sender
