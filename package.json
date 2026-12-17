@@ -9,6 +9,7 @@
     "test": "bun run --filter '*' test",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report e2e-report",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down"
   },

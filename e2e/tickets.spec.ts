@@ -920,7 +920,7 @@ test.describe("tickets page", () => {
     await signInByApi(context.request, agent);
     await page.goto("/");
 
-    await page.getByRole("navigation").getByRole("link", { name: "Tickets" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: /^Tickets/ }).click();
 
     await expect(page).toHaveURL("/tickets");
     await expect(page.getByRole("heading", { level: 1, name: "Tickets" })).toBeVisible();

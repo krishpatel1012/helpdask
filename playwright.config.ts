@@ -25,7 +25,8 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  reporter: [["list"], ["html", { open: "never" }]],
+  // The HTML report goes to e2e-report/ (git-ignored): `bun run test:e2e:report` opens it.
+  reporter: [["list"], ["html", { open: "never", outputFolder: "e2e-report" }]],
   use: {
     baseURL: `http://localhost:${CLIENT_PORT}`,
     trace: "retain-on-failure",
