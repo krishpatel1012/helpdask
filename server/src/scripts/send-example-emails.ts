@@ -1,4 +1,4 @@
-// Sends 10 real-life example support emails to the local inbound email webhook, as an email service would,
+// Sends 20 real-life example support emails to the local inbound email webhook, as an email service would,
 // so each becomes a ticket. They have no category, so the AI classifies them (and, with AUTO_RESOLVE=on,
 // answers the ones the knowledge base covers and escalates the rest). Running it again adds them again.
 // Needs the server running (bun run dev). Uses PORT and INBOUND_EMAIL_SECRET from .env.
@@ -134,6 +134,122 @@ I have an active annual subscription until March. Will deleting the account canc
 Please confirm once it's done.
 
 Chloé Dubois`,
+  },
+  {
+    from: { email: "maria.gonzalez@example.es", name: "María González" },
+    subject: "Payment failed but my card works",
+    text: `Hi,
+
+My monthly renewal failed this morning and now I see a red banner saying "Payment failed - update your payment method". My card is fine, I used it for groceries an hour ago, and it doesn't expire until 2028.
+
+Will I lose access to my courses? What should I do to fix the payment?
+
+Thanks,
+María`,
+  },
+  {
+    from: { email: "accounts.payable@example-corp.com", name: "Priya Raman" },
+    subject: "Invoice with company details needed",
+    text: `Dear Learnwell team,
+
+Our employee Daniel Fischer bought the "Cloud Fundamentals" course on 2 December with his own card, and we are reimbursing him. For our accounts we need an invoice showing:
+
+Example Corp GmbH
+Hauptstrasse 12, 10115 Berlin
+VAT ID: DE123456789
+
+The receipt he received only shows his name. Could you tell us how to get a proper invoice?
+
+Best regards,
+Priya Raman
+Accounts Payable`,
+  },
+  {
+    from: { email: "ollie.harris@example.co.uk", name: "Ollie Harris" },
+    subject: "Can my brother use my account?",
+    text: `Hi,
+
+Quick question: my younger brother wants to do the Python course too. Is it OK if he logs in with my account on his laptop, or do we need two accounts? We'd be using it at different times.
+
+Cheers,
+Ollie`,
+  },
+  {
+    from: { email: "fatou.diallo@example.sn", name: "Fatou Diallo" },
+    subject: "How do I cancel my subscription?",
+    text: `Hello,
+
+I finished the course I needed and I'd like to stop my monthly subscription before it renews on the 28th. I looked in my profile but I can't find a cancel button anywhere.
+
+Can you tell me where it is? I don't need a refund, I just don't want to be charged again.
+
+Thank you,
+Fatou`,
+  },
+  {
+    from: { email: "wei.zhang@example.com", name: "Wei Zhang" },
+    subject: "Can't watch lessons on the train",
+    text: `Hi,
+
+I commute 2 hours a day by train with almost no mobile signal. Is there any way to download lessons to my phone and watch them offline? I'm using the Android app.
+
+Thanks!
+Wei`,
+  },
+  {
+    from: { email: "d.mueller.new@example.de", name: "David Müller" },
+    subject: "Change email - old work address doesn't exist anymore",
+    text: `Hello,
+
+My Learnwell account is registered under my old work email (david.mueller@oldcompany.example). I left that company in September and the mailbox has been closed, so I can't receive the confirmation link to change it.
+
+I'm writing from my new personal address. Can you move my account to this email? I can give you my order numbers or the last 4 digits of the card I paid with to prove it's me.
+
+Thanks,
+David Müller`,
+  },
+  {
+    from: { email: "nkechi.eze@example.ng", name: "Nkechi Eze" },
+    subject: "No sound in lesson videos",
+    text: `Hi,
+
+Since yesterday the lesson videos play but there's no sound at all. The volume in the player is up and not muted, and sound works on other websites. It happens in every course I tried, in both Chrome and Edge on Windows 11.
+
+Did something change?
+
+Nkechi`,
+  },
+  {
+    from: { email: "samuel.cohen@example.com", name: "Samuel Cohen" },
+    subject: "Progress reset to 0% - AGAIN",
+    text: `Hi,
+
+This is the third time I'm writing about this. My progress in "Intro to React" went back to 0% again overnight. Last week your colleague told me to clear my cache and log in again, which I did, and it worked for 3 days.
+
+I've now lost track of which lessons I finished twice. Please can someone actually look at my account instead of sending the same steps?
+
+Samuel`,
+  },
+  {
+    from: { email: "ana.costa@example.pt", name: "Ana Costa" },
+    subject: "Student discount?",
+    text: `Hello,
+
+I'm a full-time master's student at the University of Lisbon. Do you have a student discount for the annual plan? I can send my student card.
+
+Thank you,
+Ana Costa`,
+  },
+  {
+    from: { email: "ryan.mitchell@example.com", name: "Ryan Mitchell" },
+    subject: "Unauthorized charge on my card",
+    text: `Hello,
+
+I see a charge of $199 from Learnwell on my credit card dated 12 December that I did not make. I have never bought the annual plan; I only had a free trial in the summer and I never entered my card for anything else.
+
+I'm contacting my bank about this as well. Please tell me what this charge is and refund it.
+
+Ryan Mitchell`,
   },
 ];
 
