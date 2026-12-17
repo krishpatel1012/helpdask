@@ -15,7 +15,8 @@
     "db:seed": "bun src/seed.ts",
     "db:seed:tickets": "bun src/seed-tickets.ts",
     "db:seed:conversation": "bun src/seed-conversation.ts",
-    "email:simulate": "bun src/scripts/simulate-inbound-email.ts"
+    "email:simulate": "bun src/scripts/simulate-inbound-email.ts",
+    "email:examples": "bun src/scripts/send-example-emails.ts"
   },
   "dependencies": {
     "@ai-sdk/groq": "^4.0.95",
