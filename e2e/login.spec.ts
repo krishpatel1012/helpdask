@@ -43,8 +43,10 @@ test.describe("successful login", () => {
     await submitLogin(page, admin);
 
     await expectHomePage(page);
-    await expect(page.getByRole("link", { name: "Tickets" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Users" })).toBeVisible();
+    // In the sidebar: the dashboard also has links whose names contain "tickets".
+    const sidebar = page.getByRole("navigation");
+    await expect(sidebar.getByRole("link", { name: "Tickets" })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Users" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   });
 
