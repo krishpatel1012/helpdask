@@ -43,7 +43,8 @@ RUN bun -e 'const p = await Bun.file("package.json").json(); p.workspaces = ["se
 
 COPY --from=build /app/server/src server/src
 COPY server/prisma server/prisma
-COPY server/prisma.config.ts server/tsconfig.json server/Knowledge-Base.md server/
+# No tsconfig.json: Bun needs none at runtime (no path aliases), and Railway's build context may not include it.
+COPY server/prisma.config.ts server/Knowledge-Base.md server/
 COPY --from=build /app/client/dist client/dist
 
 WORKDIR /app/server
