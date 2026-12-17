@@ -257,7 +257,31 @@ export function TicketsPage() {
   const senderColumn = table.getColumn("studentEmail");
   const categoryColumn = table.getColumn("category");
   const statusColumn = table.getColumn("status");
-  const filtered = columnFilters.length > 0;
+  const filtered = columnFilters.length > 0 || listParams.resolvedBy !== undefined;
+
+  // Removes the "Resolved automatically" filter (it has no column), back to page 1.
+  function clearResolvedBy() {
+    setSearchParams(
+      (params) => {
+        params.delete("resolvedBy");
+        params.delete("page");
+        return params;
+      },
+      { replace: true },
+    );
+  }
+
+  // One URL update: two setSearchParams calls in a row would overwrite each other.
+  function clearFilters() {
+    setSearchParams(
+      (params) => {
+        for (const param of [...TICKET_FILTER_PARAMS, "resolvedBy"]) params.delete(param);
+        params.delete("page");
+        return params;
+      },
+      { replace: true },
+    );
+  }
 
 
   return (
@@ -295,8 +319,19 @@ export function TicketsPage() {
           value={listParams.status ?? null}
           onChange={(value) => statusColumn?.setFilterValue(value ?? undefined)}
         />
+        {listParams.resolvedBy === "ai" && (
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label="Remove filter: Resolved automatically"
+            onClick={clearResolvedBy}
+          >
+            Resolved automatically
+            <X aria-hidden />
+          </Button>
+        )}
         {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => table.setColumnFilters([])}>
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
             <X aria-hidden />
             Clear filters
           </Button>

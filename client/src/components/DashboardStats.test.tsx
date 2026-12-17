@@ -62,6 +62,15 @@ describe("DashboardStats", () => {
     );
   });
 
+  it("links the automatic count to the tickets resolved automatically", async () => {
+    mockDashboard(stats);
+    renderWithQueryClient(<DashboardStats />, { route: "/" });
+
+    expect(
+      await screen.findByRole("link", { name: "View tickets resolved automatically" }),
+    ).toHaveAttribute("href", "/tickets?resolvedBy=ai");
+  });
+
   it("shows a dash for the average when nothing is resolved yet", async () => {
     mockDashboard({ ...stats, averageResolutionSeconds: null });
     renderWithQueryClient(<DashboardStats />, { route: "/" });

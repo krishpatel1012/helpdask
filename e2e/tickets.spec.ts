@@ -125,6 +125,32 @@ test.describe("GET /api/tickets", () => {
     expect(resolved.every((t) => t.status === "Resolved")).toBe(true);
   });
 
+  test("resolvedBy=ai lists the tickets the dashboard counts as resolved automatically", async ({
+    request,
+    adminApi,
+  }) => {
+    // Resolved by an agent (auto-resolve is off in e2e runs), so not by the AI.
+    const created = await createTicket(request);
+    const patched = await adminApi.patch(`/api/tickets/${created.id}`, {
+      data: { status: "Resolved" },
+    });
+    expect(patched.status()).toBe(200);
+
+    const response = await adminApi.get(`/api/tickets?resolvedBy=ai&${ALL}`);
+    expect(response.status()).toBe(200);
+    const { tickets, total } = await response.json();
+    expect(tickets.map((t: { id: number }) => t.id)).not.toContain(created.id);
+    const dashboard = await (await adminApi.get("/api/dashboard")).json();
+    expect(total).toBe(dashboard.resolvedByAi);
+
+    const invalid = await adminApi.get("/api/tickets?resolvedBy=agent");
+    expect(invalid.status()).toBe(400);
+    expect(await invalid.json()).toEqual({
+      error: "Invalid input",
+      fields: { resolvedBy: "Unknown resolver." },
+    });
+  });
+
   test("filters by subject and by sender name or email, ignoring case", async ({
     request,
     adminApi,
