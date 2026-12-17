@@ -12,7 +12,7 @@ export function AppLayout() {
         <div className="hidden justify-end px-8 pt-4 md:flex">
           <ThemeToggle />
         </div>
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8 md:pt-0">
+        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8 md:pt-4">
           <Outlet />
         </div>
       </main>
