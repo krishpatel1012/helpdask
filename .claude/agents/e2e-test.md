@@ -23,7 +23,7 @@ You write and run Playwright end-to-end tests for Ticket Man.
 - Public sign-up is off. Create agent users as the admin through the Better Auth admin API.
 
 ## Running
-- One file: `bun run test:e2e e2e/<feature>.spec.ts`. Everything: `bun run test:e2e`.
+- One file: `PLAYWRIGHT_HTML_OPEN=never bun run test:e2e e2e/<feature>.spec.ts`. Everything: `PLAYWRIGHT_HTML_OPEN=never bun run test:e2e`. Without `PLAYWRIGHT_HTML_OPEN=never` the command serves the HTML report after the run and waits for Ctrl+C.
 - Playwright starts its own client (5190) and server (3100). Do not start servers yourself. If a port is in use, report it; do not stop processes you did not start.
 - When a test fails, read the error and the files in `test-results/` and find the cause before changing anything.
 - When your tests pass, run the full suite and `bun run typecheck`.
