@@ -53,4 +53,24 @@ describe("inboundEmailSchema", () => {
       message: "The email needs a text or HTML body.",
     });
   });
+
+  test("treats category null as no category", () => {
+    const result = inboundEmailSchema.safeParse({ from, text: "Hi", category: null });
+    expect(result.success).toBe(true);
+    expect(result.data?.category ?? null).toBeNull();
+  });
+
+  test("accepts a 254-character sender address and rejects a longer one", () => {
+    const address = (length: number) => `${"a".repeat(64)}@${"b".repeat(length - 69)}.com`;
+    expect(address(254)).toHaveLength(254);
+    expect(inboundEmailSchema.safeParse({ from: { email: address(254) }, text: "Hi" }).success).toBe(
+      true,
+    );
+    const result = inboundEmailSchema.safeParse({ from: { email: address(255) }, text: "Hi" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({
+      path: ["from", "email"],
+      message: "Enter a valid email address.",
+    });
+  });
 });

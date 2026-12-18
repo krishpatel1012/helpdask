@@ -5,7 +5,7 @@ import { prisma } from "./db";
 import { ac, Role, roles } from "./permissions";
 
 // Browser origins allowed to call the auth API (the client app), comma-separated.
-const trustedOrigins = (process.env.TRUSTED_ORIGINS ?? "")
+export const trustedOrigins = (process.env.TRUSTED_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);

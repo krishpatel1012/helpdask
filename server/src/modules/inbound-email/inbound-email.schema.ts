@@ -11,7 +11,10 @@ export const inboundEmailSchema = z
         .string()
         .trim()
         .toLowerCase()
-        .pipe(z.email({ error: "Enter a valid email address." })),
+        // 254 characters is the longest address mail can be delivered to (RFC 5321).
+        .pipe(z.email({ error: "Enter a valid email address." }).max(254, {
+          error: "Enter a valid email address.",
+        })),
       name: z.string().trim().max(200).optional(),
     }),
     subject: z
@@ -22,9 +25,9 @@ export const inboundEmailSchema = z
       .transform((subject) => subject || "(no subject)"),
     text: z.string().optional(),
     html: z.string().optional(),
-    // The category the sender picked (e.g. on a support form). Leave it out when there is
-    // none: the ticket stays Uncategorized until the AI sets it.
-    category: z.enum(TicketCategory, { error: "Unknown category." }).optional(),
+    // The category the sender picked (e.g. on a support form). Leave it out or send null when
+    // there is none: the ticket stays Uncategorized until the AI sets it.
+    category: z.enum(TicketCategory, { error: "Unknown category." }).nullish(),
   })
   // The text of the HTML counts, not its tags: "<p><img src=x></p>" would make an empty ticket.
   .refine((email) => emailBody(email) !== "", {
