@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/figtree";
 @import "@fontsource-variable/source-serif-4";
 
 @custom-variant dark (&:is(.dark *));
@@ -17,10 +17,10 @@
     --color-status-pending: var(--status-pending);
     /* Tint behind the student's own messages in a thread. */
     --color-student: var(--student);
-    /* Deep teal brand panel (login), the same in light and dark mode. */
+    /* Deep ink brand panel (login), the same in light and dark mode. */
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
-    --font-sans: 'Manrope Variable', system-ui, sans-serif;
+    --font-sans: 'Figtree Variable', system-ui, sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -64,95 +64,96 @@
 }
 
 :root {
-    /* Teal workroom: deep teal ink on a cool off-white, Manrope. Amber is kept for Open tickets. */
-    --background: #f2f5f4;
-    --foreground: #12292b;
+    /* Classroom: notebook-ink violet on warm paper, Figtree. The sidebar's active link
+       gets a marigold highlighter mark; amber-orange still means Open. */
+    --background: #f8f5f0;
+    --foreground: #24213a;
     --card: #ffffff;
-    --card-foreground: #12292b;
+    --card-foreground: #24213a;
     --popover: #ffffff;
-    --popover-foreground: #12292b;
-    --primary: #0e5e5a;
+    --popover-foreground: #24213a;
+    --primary: #4b44b8;
     --primary-foreground: #ffffff;
-    --secondary: #e6eeec;
-    --secondary-foreground: #12292b;
-    --muted: #e9efee;
-    --muted-foreground: #566866;
-    --accent: #e1efec;
-    --accent-foreground: #0b4a47;
+    --secondary: #efebf6;
+    --secondary-foreground: #24213a;
+    --muted: #f1ede6;
+    --muted-foreground: #645f73;
+    --accent: #eeebfb;
+    --accent-foreground: #3a3496;
     --destructive: oklch(0.577 0.245 27.325);
-    --border: #dbe4e2;
-    --input: #c9d6d3;
-    --ring: #2f8f88;
-    /* Single-series bar colour (dashboard): a mid teal, 4:1 on white. */
-    --chart-1: #1b8c84;
+    --border: #e6e0d6;
+    --input: #d8d1c5;
+    --ring: #6d66d4;
+    /* Single-series bar colour (dashboard): a mid violet, 4.5:1 on white. */
+    --chart-1: #6159cf;
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.5rem;
-    --status-open: #c27c0e;
-    --status-resolved: #3a8a4f;
-    --status-closed: #8a9896;
-    --status-pending: #4f8fb8;
-    --student: #eaf3f1;
-    --brand: #0b3837;
+    --radius: 0.75rem;
+    --status-open: #cf7a1c;
+    --status-resolved: #2f8a5b;
+    --status-closed: #948d84;
+    --status-pending: #4d8fc4;
+    --student: #f5efe4;
+    --brand: #262256;
     --brand-foreground: #ffffff;
-    /* The sidebar is a deep teal panel in both modes. */
-    --sidebar: #0b3837;
-    --sidebar-foreground: #e3f1ef;
+    /* The sidebar is a deep ink panel in both modes. */
+    --sidebar: #262256;
+    --sidebar-foreground: #ecebfa;
     --sidebar-primary: #ffffff;
-    --sidebar-primary-foreground: #0b3837;
+    --sidebar-primary-foreground: #262256;
     --sidebar-accent: #ffffff17;
     --sidebar-accent-foreground: #ffffff;
     --sidebar-border: #ffffff1f;
-    --sidebar-ring: #6fd3c8;
-    /* Quiet sidebar text (inactive links, the role) and the active link's marker. */
-    --sidebar-muted: #a3c6c2;
-    --sidebar-marker: #6fd3c8;
+    --sidebar-ring: #f2c14e;
+    /* Quiet sidebar text (inactive links, the role) and the active link's highlighter mark. */
+    --sidebar-muted: #b4b0dc;
+    --sidebar-marker: #f2c14e;
 }
 
 .dark {
-    --background: #0f1716;
-    --foreground: #e2ecea;
-    --card: #16201f;
-    --card-foreground: #e2ecea;
-    --popover: #16201f;
-    --popover-foreground: #e2ecea;
-    --primary: #6fd3c8;
-    --primary-foreground: #062523;
-    --secondary: #1f2b2a;
-    --secondary-foreground: #e2ecea;
-    --muted: #1f2b2a;
-    --muted-foreground: #93a8a5;
-    --accent: #1b3230;
-    --accent-foreground: #a8ece4;
+    --background: #16142a;
+    --foreground: #ece9f6;
+    --card: #1e1b36;
+    --card-foreground: #ece9f6;
+    --popover: #1e1b36;
+    --popover-foreground: #ece9f6;
+    --primary: #aba5ff;
+    --primary-foreground: #1b1747;
+    --secondary: #282442;
+    --secondary-foreground: #ece9f6;
+    --muted: #282442;
+    --muted-foreground: #a29db8;
+    --accent: #2c2758;
+    --accent-foreground: #cfcbff;
     --destructive: oklch(0.704 0.191 22.216);
     --border: #ffffff17;
     --input: #ffffff24;
-    --ring: #4fb8ad;
-    --status-open: #e3a23c;
-    --status-resolved: #5cb875;
-    --status-closed: #7f8f8c;
-    --status-pending: #6fb0dc;
-    --student: #182927;
-    --brand: #0b3837;
+    --ring: #8f88f0;
+    --status-open: #eba352;
+    --status-resolved: #5cc08a;
+    --status-closed: #8f8a9c;
+    --status-pending: #79b3e3;
+    --student: #262236;
+    --brand: #262256;
     --brand-foreground: #ffffff;
-    /* Lighter step of the same teal for dark surfaces. */
-    --chart-1: #3fb5aa;
+    /* Lighter step of the same violet for dark surfaces. */
+    --chart-1: #8d86ec;
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: #0c2726;
-    --sidebar-foreground: #e3f1ef;
+    --sidebar: #1b1840;
+    --sidebar-foreground: #ecebfa;
     --sidebar-primary: #ffffff;
-    --sidebar-primary-foreground: #0b3837;
+    --sidebar-primary-foreground: #262256;
     --sidebar-accent: #ffffff14;
     --sidebar-accent-foreground: #ffffff;
     --sidebar-border: #ffffff1a;
-    --sidebar-ring: #6fd3c8;
-    --sidebar-muted: #93b8b4;
-    --sidebar-marker: #6fd3c8;
+    --sidebar-ring: #f2c14e;
+    --sidebar-muted: #a7a3d0;
+    --sidebar-marker: #f2c14e;
 }
 
 @layer base {
