@@ -12,6 +12,9 @@ import com.ticketman.e2e.support.Steps;
 
 /** One ticket: its email, details and replies. */
 public final class TicketPage {
+  /** What Summarize shows when the AI can't answer. */
+  public static final String AI_BUSY = "The AI is busy right now. Try again in a minute.";
+
   private final Steps steps;
   private final Page page;
 
@@ -23,6 +26,21 @@ public final class TicketPage {
   public void open(Api.Ticket ticket) {
     steps.goTo("/tickets/" + ticket.id());
     checkShown(ticket);
+  }
+
+  /** A ticket id that doesn't exist. */
+  public void openUnknown() {
+    steps.goTo("/tickets/2000000000");
+  }
+
+  public void checkNotFound() {
+    checkAlert("Ticket not found.");
+  }
+
+  public void goBackToList() {
+    steps.click(
+        "Back to tickets",
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Back to tickets")));
   }
 
   public void checkShown(Api.Ticket ticket) {
@@ -43,10 +61,7 @@ public final class TicketPage {
    */
   public void choose(String field, String option) {
     steps.click("the " + field + " list", select(field));
-    steps.click(
-        option,
-        page.getByRole(
-            AriaRole.OPTION, new Page.GetByRoleOptions().setName(option).setExact(true)));
+    steps.click(option, option(option));
     checkValue(field, option);
   }
 
@@ -61,11 +76,30 @@ public final class TicketPage {
         });
   }
 
+  /** Opens the list, and checks that it offers `present` but not `absent`. */
+  public void checkOptions(String field, String present, String absent) {
+    steps.click("the " + field + " list", select(field));
+    steps.check(
+        "the list offers " + present + " but not " + absent,
+        option(present),
+        () -> {
+          assertThat(option(present)).isVisible();
+          assertThat(option(absent)).hasCount(0);
+        });
+  }
+
+  /** Like fakeAi, but the AI is busy (HTTP 503). */
+  public void fakeBusyAi(Api.Ticket ticket) {
+    String path = "**/api/tickets/" + ticket.id();
+    page.route(path + "/summary", route -> fulfill(route, 503, "error", AI_BUSY));
+    page.route(path + "/replies/polish", route -> fulfill(route, 503, "error", AI_BUSY));
+  }
+
   /** Answers Summarize and Polish in the browser, so a run never uses the Groq quota. */
   public void fakeAi(Api.Ticket ticket, String summary, String polishedReply) {
     String path = "**/api/tickets/" + ticket.id();
-    page.route(path + "/summary", route -> fulfill(route, "summary", summary));
-    page.route(path + "/replies/polish", route -> fulfill(route, "body", polishedReply));
+    page.route(path + "/summary", route -> fulfill(route, 200, "summary", summary));
+    page.route(path + "/replies/polish", route -> fulfill(route, 200, "body", polishedReply));
   }
 
   public void summarize() {
@@ -81,12 +115,52 @@ public final class TicketPage {
     steps.fill("reply", replyBox(), text);
   }
 
+  public void clearReply() {
+    steps.fill("an empty reply", replyBox(), "");
+  }
+
   public void polishReply(String polished) {
-    steps.click("Polish", button("Polish"));
+    clickPolish();
     steps.check(
         "the reply box has the polished text",
         replyBox(),
         () -> assertThat(replyBox()).hasValue(polished));
+  }
+
+  public void clickPolish() {
+    steps.click("Polish", button("Polish"));
+  }
+
+  public void checkReplyBox(String text) {
+    steps.check(
+        text.isEmpty() ? "the reply box is empty" : "the reply box still has the draft",
+        replyBox(),
+        () -> assertThat(replyBox()).hasValue(text));
+  }
+
+  public void checkCannotSend() {
+    steps.check(
+        "Send reply is disabled",
+        button("Send reply"),
+        () -> assertThat(button("Send reply")).isDisabled());
+  }
+
+  /** An error message, or the message under a field. */
+  public void checkAlert(String message) {
+    Locator alert =
+        page.getByRole(AriaRole.ALERT).filter(new Locator.FilterOptions().setHasText(message));
+    steps.check("the page says: " + message, alert, () -> assertThat(alert).isVisible());
+  }
+
+  public void checkNoReplies() {
+    Locator replies = replies(0);
+    steps.check("no reply is saved", replies, () -> assertThat(replies).isVisible());
+  }
+
+  public void checkReplyAuthor(String name) {
+    Locator replies = replies(1);
+    steps.check(
+        "the reply is from " + name, replies, () -> assertThat(replies).containsText(name));
   }
 
   public void sendReply() {
@@ -94,14 +168,23 @@ public final class TicketPage {
   }
 
   public void checkOnlyReply(String text) {
-    Locator replies =
-        page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Replies (1)"));
+    Locator replies = replies(1);
     steps.check(
         "the reply is in the thread", replies, () -> assertThat(replies).containsText(text));
   }
 
   private Locator select(String field) {
     return page.getByRole(AriaRole.COMBOBOX, new Page.GetByRoleOptions().setName(field));
+  }
+
+  private Locator option(String name) {
+    return page.getByRole(
+        AriaRole.OPTION, new Page.GetByRoleOptions().setName(name).setExact(true));
+  }
+
+  private Locator replies(int count) {
+    return page.getByRole(
+        AriaRole.REGION, new Page.GetByRoleOptions().setName("Replies (" + count + ")"));
   }
 
   private Locator button(String name) {
@@ -112,10 +195,13 @@ public final class TicketPage {
     return page.getByRole(AriaRole.TEXTBOX, new Page.GetByRoleOptions().setName("Your reply"));
   }
 
-  private static void fulfill(Route route, String key, String value) {
+  private static void fulfill(Route route, int status, String key, String value) {
     JsonObject body = new JsonObject();
     body.addProperty(key, value);
     route.fulfill(
-        new Route.FulfillOptions().setContentType("application/json").setBody(body.toString()));
+        new Route.FulfillOptions()
+            .setStatus(status)
+            .setContentType("application/json")
+            .setBody(body.toString()));
   }
 }

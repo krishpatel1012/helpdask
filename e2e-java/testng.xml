@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
-<!-- One test at a time, so only one browser window is open. -->
+<!-- One test at a time, in its own browser window (two for notifications). -->
 <suite name="Ticket Man" parallel="none" thread-count="1">
-  <test name="Admin and agent flows" preserve-order="true">
+  <test name="Admin and agent" preserve-order="true">
     <classes>
       <class name="com.ticketman.e2e.tests.AdminTest"/>
       <class name="com.ticketman.e2e.tests.AgentTest"/>
+      <class name="com.ticketman.e2e.tests.AuthTests"/>
+      <class name="com.ticketman.e2e.tests.AdminUserManagementTests"/>
+      <class name="com.ticketman.e2e.tests.TicketListTests"/>
+      <class name="com.ticketman.e2e.tests.TicketDetailTests"/>
+      <class name="com.ticketman.e2e.tests.ReplyAndAiTests"/>
+      <class name="com.ticketman.e2e.tests.NotificationTests"/>
+      <class name="com.ticketman.e2e.tests.DashboardTests"/>
     </classes>
   </test>
 </suite>

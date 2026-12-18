@@ -45,18 +45,94 @@ public final class TicketsPage {
         () -> assertThat(page).hasURL(Pattern.compile("subject=")));
   }
 
+  /** @param text part of the sender's name or email */
+  public void filterBySender(String text) {
+    steps.fill(
+        "sender filter",
+        page.getByRole(AriaRole.SEARCHBOX, new Page.GetByRoleOptions().setName("Filter by sender")),
+        text);
+    steps.check(
+        "the list is filtered by sender",
+        () -> assertThat(page).hasURL(Pattern.compile("sender=")));
+  }
+
   public void filterByCategory(String category) {
-    steps.click(
-        "the category filter",
-        page.getByRole(
-            AriaRole.COMBOBOX, new Page.GetByRoleOptions().setName("Filter by category")));
-    steps.click(
-        category,
-        page.getByRole(
-            AriaRole.OPTION, new Page.GetByRoleOptions().setName(category).setExact(true)));
+    choose("the category filter", "Filter by category", category);
     steps.check(
         "the list is filtered by category",
         () -> assertThat(page).hasURL(Pattern.compile("category=")));
+  }
+
+  public void filterByStatus(String status) {
+    choose("the status filter", "Filter by status", status);
+    steps.check(
+        "the list is filtered by status",
+        () -> assertThat(page).hasURL(Pattern.compile("status=")));
+  }
+
+  public void chooseRowsPerPage(int rows) {
+    choose("Rows per page", "Rows per page", String.valueOf(rows));
+  }
+
+  public void nextPage() {
+    steps.click(
+        "Next page",
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Next page")));
+  }
+
+  /** @param range e.g. "1–10 of 12" (with an en dash) */
+  public void checkShowing(String range) {
+    Locator pagination =
+        page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName("Pagination"));
+    steps.check(
+        "the page shows tickets " + range,
+        pagination,
+        () -> assertThat(pagination).containsText("Showing " + range));
+  }
+
+  /** @param column a column's header, e.g. Subject */
+  public void sortBy(String column) {
+    steps.click(
+        "the " + column + " column",
+        header(column).getByRole(AriaRole.BUTTON));
+  }
+
+  /** @param direction ascending or descending */
+  public void checkSorted(String column, String direction, String firstSubject) {
+    Locator first = table().getByRole(AriaRole.ROW).nth(1); // Row 0 is the header.
+    steps.check(
+        "the list is sorted by " + column + ", " + direction + ", starting with " + firstSubject,
+        first,
+        () -> {
+          assertThat(header(column)).hasAttribute("aria-sort", direction);
+          assertThat(first).containsText(firstSubject);
+        });
+  }
+
+  /** @param part of the URL, e.g. status=Open. Not Pattern.quote: the browser can't read it. */
+  public void checkUrlHas(String part) {
+    steps.check(
+        "the URL has " + part,
+        () -> assertThat(page).hasURL(Pattern.compile("[?&]" + part + "(&|$)")));
+  }
+
+  /** @param name of a URL parameter, e.g. page */
+  public void checkUrlHasNo(String name) {
+    steps.check(
+        "the URL has no " + name,
+        () -> assertThat(page).not().hasURL(Pattern.compile("[?&]" + name + "=")));
+  }
+
+  public void checkSubjectFilter(String text) {
+    Locator box =
+        page.getByRole(
+            AriaRole.SEARCHBOX, new Page.GetByRoleOptions().setName("Filter by subject"));
+    steps.check("the subject filter is " + text, box, () -> assertThat(box).hasValue(text));
+  }
+
+  public void checkNoMatches() {
+    Locator message = page.getByText("No tickets match these filters.");
+    steps.check("no tickets match the filters", message, () -> assertThat(message).isVisible());
   }
 
   public void clearFilters() {
@@ -86,6 +162,22 @@ public final class TicketsPage {
     steps.click(
         "the ticket \"" + subject + "\"",
         row(subject).getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName(subject)));
+  }
+
+  private void choose(String what, String list, String option) {
+    steps.click(
+        what, page.getByRole(AriaRole.COMBOBOX, new Page.GetByRoleOptions().setName(list)));
+    steps.click(
+        option,
+        page.getByRole(
+            AriaRole.OPTION, new Page.GetByRoleOptions().setName(option).setExact(true)));
+  }
+
+  private Locator header(String column) {
+    return table()
+        .getByRole(
+            AriaRole.COLUMNHEADER,
+            new Locator.GetByRoleOptions().setName(column).setExact(true));
   }
 
   private Locator table() {

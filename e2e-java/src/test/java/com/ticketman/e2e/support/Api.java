@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** Prepares test data through the API, signed in as the admin. */
 public final class Api {
-  public record Ticket(int id, String subject) {}
+  public record Ticket(int id, String subject, String studentEmail) {}
 
   public static final String STUDENT = "Riya Sharma";
   // Asks for a person, so auto-resolve leaves the ticket for an agent (server/Knowledge-Base.md).
@@ -30,7 +30,6 @@ public final class Api {
   private final APIRequestContext request;
   private final List<Integer> createdTickets = new ArrayList<>();
   private final List<String> createdAgents = new ArrayList<>();
-  private String agentId;
   private Account demoAgent;
 
   public Api(Playwright playwright) {
@@ -57,23 +56,38 @@ public final class Api {
       if (!existing.get("role").getAsString().equals("agent")) {
         throw new IllegalStateException("The demo agent's email belongs to an admin.");
       }
-      agentId = existing.get("id").getAsString();
       // The account may have another name than E2E_AGENT_NAME: the pages show the real one.
       demoAgent =
           new Account(
               existing.get("name").getAsString(), Config.AGENT.email(), Config.AGENT.password());
       return;
     }
-    JsonObject body =
-        post(
-            "/api/auth/admin/create-user",
-            Map.of(
-                "name", Config.AGENT.name(),
-                "email", Config.AGENT.email(),
-                "password", Config.AGENT.password(),
-                "role", "agent"));
-    agentId = body.getAsJsonObject("user").get("id").getAsString();
+    create(Config.AGENT);
     demoAgent = Config.AGENT;
+  }
+
+  /** A new agent with a unique name and email, deleted again by cleanUp. */
+  public Account createAgent() {
+    Account agent =
+        new Account(
+            unique("Agent"), uniqueEmail("agent"), UUID.randomUUID().toString());
+    createdAgents.add(agent.email());
+    create(agent);
+    return agent;
+  }
+
+  public void deleteUser(Account user) {
+    check(request.delete("/api/users/" + idOf(user)));
+  }
+
+  private void create(Account agent) {
+    post(
+        "/api/auth/admin/create-user",
+        Map.of(
+            "name", agent.name(),
+            "email", agent.email(),
+            "password", agent.password(),
+            "role", "agent"));
   }
 
   /** The agent the tests sign in as, with the name it has on the tested site. */
@@ -83,20 +97,18 @@ public final class Api {
 
   /** Sends an email to the webhook, like a student would. The subject gets a unique ending. */
   public Ticket createTicket(String subject) {
-    return createTicket(subject, null);
+    return createTicket(subject, "GeneralQuestion");
   }
 
-  /** @param category the category the student chose (a TicketCategory value), or null */
+  /**
+   * @param category the category the student chose (a TicketCategory value). Never left out: the
+   *     server would ask the real AI for one.
+   */
   public Ticket createTicket(String subject, String category) {
-    String unique = subject + " " + UUID.randomUUID().toString().substring(0, 8);
-    JsonObject from = new JsonObject();
-    from.addProperty("email", uniqueEmail("student"));
-    from.addProperty("name", STUDENT);
-    JsonObject email = new JsonObject();
-    email.add("from", from);
-    email.addProperty("subject", unique);
-    email.addProperty("text", EMAIL_TEXT);
-    if (category != null) email.addProperty("category", category);
+    String unique = unique(subject);
+    String studentEmail = uniqueEmail("student");
+    JsonObject email = email(unique, studentEmail);
+    email.addProperty("category", category);
 
     APIResponse response =
         request.post(
@@ -107,7 +119,34 @@ public final class Api {
     int id = json(response).getAsJsonObject("ticket").get("id").getAsInt();
     createdTickets.add(id);
     waitUntilOpen(id);
-    return new Ticket(id, unique);
+    return new Ticket(id, unique, studentEmail);
+  }
+
+  /** Tickets "<tag> 01 ...", "<tag> 02 ..." and so on, in that order. */
+  public List<Ticket> createTickets(String tag, int count) {
+    List<Ticket> created = new ArrayList<>();
+    for (int i = 1; i <= count; i++) created.add(createTicket(tag + " %02d".formatted(i)));
+    return created;
+  }
+
+  /** Sends an email without the x-webhook-secret header, and returns the HTTP status. */
+  public int sendEmailWithoutSecret(String subject) {
+    return request
+        .post(
+            "/api/webhooks/inbound-email",
+            RequestOptions.create().setData(email(subject, uniqueEmail("student"))))
+        .status();
+  }
+
+  private static JsonObject email(String subject, String studentEmail) {
+    JsonObject from = new JsonObject();
+    from.addProperty("email", studentEmail);
+    from.addProperty("name", STUDENT);
+    JsonObject email = new JsonObject();
+    email.add("from", from);
+    email.addProperty("subject", subject);
+    email.addProperty("text", EMAIL_TEXT);
+    return email;
   }
 
   /**
@@ -143,11 +182,24 @@ public final class Api {
 
   public Ticket createTicketForAgent(String subject) {
     Ticket ticket = createTicket(subject);
+    assign(ticket, demoAgent);
+    return ticket;
+  }
+
+  /** Assigns the ticket as the admin, so anyone but the admin gets a notification. */
+  public void assign(Ticket ticket, Account account) {
+    update(ticket.id(), "assignedToId", idOf(account));
+  }
+
+  /** @param status Open, Resolved or Closed */
+  public void setStatus(Ticket ticket, String status) {
+    update(ticket.id(), "status", status);
+  }
+
+  private void update(int ticketId, String field, String value) {
     json(
         request.patch(
-            "/api/tickets/" + ticket.id(),
-            RequestOptions.create().setData(Map.of("assignedToId", agentId))));
-    return ticket;
+            "/api/tickets/" + ticketId, RequestOptions.create().setData(Map.of(field, value))));
   }
 
   /** Remembers an agent that a test creates on the page, for cleanUp. */
@@ -155,20 +207,20 @@ public final class Api {
     createdAgents.add(email);
   }
 
+  /** Closes the tickets created since the last call: tickets can't be deleted. */
+  public void closeTickets() {
+    for (int id : createdTickets) {
+      tryTo("close ticket " + id, () -> update(id, "status", "Closed"));
+    }
+    createdTickets.clear();
+  }
+
   /**
    * Closes the tickets and deletes the agents of this run, and nothing else. For a deployed site,
-   * where they would stay in the lists (tickets can't be deleted). Problems are only printed.
+   * where they would stay in the lists. Problems are only printed.
    */
   public void cleanUp() {
-    for (int id : createdTickets) {
-      tryTo(
-          "close ticket " + id,
-          () ->
-              json(
-                  request.patch(
-                      "/api/tickets/" + id,
-                      RequestOptions.create().setData(Map.of("status", "Closed")))));
-    }
+    closeTickets();
     for (String email : createdAgents) {
       tryTo(
           "delete agent " + email,
@@ -180,12 +232,23 @@ public final class Api {
     }
   }
 
+  /** The text with a random ending, so that tests never find each other's data. */
+  public static String unique(String text) {
+    return text + " " + UUID.randomUUID().toString().substring(0, 8);
+  }
+
   public static String uniqueEmail(String prefix) {
     return prefix + "-" + UUID.randomUUID() + "@example.com";
   }
 
   public void close() {
     request.dispose();
+  }
+
+  private String idOf(Account account) {
+    JsonObject user = findUser(account.email());
+    if (user == null) throw new IllegalStateException("There is no user " + account.email());
+    return user.get("id").getAsString();
   }
 
   /** The admin or agent with this email, or null. */

@@ -34,6 +34,17 @@ public final class LoginPage {
     new HomePage(steps).checkShown(account.name());
   }
 
+  public void submitEmpty() {
+    steps.click("Sign in with empty fields", signInButton());
+  }
+
+  /** The message under a field: each field has its own alert. */
+  public void checkFieldError(String message) {
+    Locator error =
+        page.getByRole(AriaRole.ALERT).filter(new Locator.FilterOptions().setHasText(message));
+    steps.check("the form says: " + message, error, () -> assertThat(error).isVisible());
+  }
+
   public void checkError(String message) {
     Locator alert = page.getByRole(AriaRole.ALERT);
     steps.check(
