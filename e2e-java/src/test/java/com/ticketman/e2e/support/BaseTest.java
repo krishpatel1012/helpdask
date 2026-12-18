@@ -57,8 +57,12 @@ public abstract class BaseTest implements IHookable {
 
   @BeforeSuite
   public void startAll() throws Exception {
-    servers = new TestServers();
-    servers.start();
+    if (Config.isRemote()) {
+      System.out.println("[SETUP] Testing " + Config.clientUrl() + " (real data)");
+    } else {
+      servers = new TestServers();
+      servers.start();
+    }
 
     // Use the Chromium installed by `bunx playwright install chromium`, not a download of every
     // browser.
@@ -86,7 +90,10 @@ public abstract class BaseTest implements IHookable {
   public void stopAll() {
     try {
       if (browser != null) browser.close();
-      if (api != null) api.close();
+      if (api != null) {
+        if (Config.isRemote()) api.cleanUp();
+        api.close();
+      }
       if (playwright != null) playwright.close();
     } finally {
       if (servers != null) servers.stop();

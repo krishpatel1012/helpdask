@@ -5,6 +5,7 @@ import com.ticketman.e2e.support.BaseTest;
 import com.ticketman.e2e.support.Config;
 import com.ticketman.e2e.support.Config.Account;
 import io.qameta.allure.Feature;
+import java.util.UUID;
 import org.testng.annotations.Test;
 
 @Feature("Admin")
@@ -32,7 +33,10 @@ public class AdminTest extends BaseTest {
 
   @Test(priority = 3, description = "Admin 3: create an agent")
   public void createAgent() {
-    Account agent = new Account("Asha Verma", Api.uniqueEmail("asha"), "asha-pass-123");
+    // A random password: on a deployed site this is a real account until the run ends.
+    String password = UUID.randomUUID().toString();
+    Account agent = new Account("Asha Verma", Api.uniqueEmail("asha"), password);
+    api.removeAgentAtEnd(agent.email());
     login.signInAs(Config.ADMIN);
     sidebar.open("Users");
     users.createUser(agent);

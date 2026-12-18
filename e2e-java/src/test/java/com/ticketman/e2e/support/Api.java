@@ -1,5 +1,6 @@
 package com.ticketman.e2e.support;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIRequest;
@@ -7,6 +8,8 @@ import com.microsoft.playwright.APIRequestContext;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.RequestOptions;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -18,6 +21,8 @@ public final class Api {
   public static final String EMAIL_TEXT = "Hi, when I click on my course I only see a blank page.";
 
   private final APIRequestContext request;
+  private final List<Integer> createdTickets = new ArrayList<>();
+  private final List<String> createdAgents = new ArrayList<>();
   private String agentId;
 
   public Api(Playwright playwright) {
@@ -37,8 +42,16 @@ public final class Api {
         Map.of("email", Config.ADMIN.email(), "password", Config.ADMIN.password()));
   }
 
-  /** The reset removed the demo agent, so create it again. */
+  /** A local reset removes the demo agent; a deployed site keeps it from the previous run. */
   public void createDemoAgent() {
+    JsonObject existing = findUser(Config.AGENT.email());
+    if (existing != null) {
+      if (!existing.get("role").getAsString().equals("agent")) {
+        throw new IllegalStateException("The demo agent's email belongs to an admin.");
+      }
+      agentId = existing.get("id").getAsString();
+      return;
+    }
     JsonObject body =
         post(
             "/api/auth/admin/create-user",
@@ -73,7 +86,9 @@ public final class Api {
             RequestOptions.create()
                 .setHeader("x-webhook-secret", Config.serverEnv("INBOUND_EMAIL_SECRET"))
                 .setData(email));
-    return new Ticket(json(response).getAsJsonObject("ticket").get("id").getAsInt(), unique);
+    int id = json(response).getAsJsonObject("ticket").get("id").getAsInt();
+    createdTickets.add(id);
+    return new Ticket(id, unique);
   }
 
   public Ticket createTicketForAgent(String subject) {
@@ -85,6 +100,36 @@ public final class Api {
     return ticket;
   }
 
+  /** Remembers an agent that a test creates on the page, for cleanUp. */
+  public void removeAgentAtEnd(String email) {
+    createdAgents.add(email);
+  }
+
+  /**
+   * Closes the tickets and deletes the agents of this run, and nothing else. For a deployed site,
+   * where they would stay in the lists (tickets can't be deleted). Problems are only printed.
+   */
+  public void cleanUp() {
+    for (int id : createdTickets) {
+      tryTo(
+          "close ticket " + id,
+          () ->
+              json(
+                  request.patch(
+                      "/api/tickets/" + id,
+                      RequestOptions.create().setData(Map.of("status", "Closed")))));
+    }
+    for (String email : createdAgents) {
+      tryTo(
+          "delete agent " + email,
+          () -> {
+            JsonObject user = findUser(email);
+            if (user == null) return;
+            check(request.delete("/api/users/" + user.get("id").getAsString()));
+          });
+    }
+  }
+
   public static String uniqueEmail(String prefix) {
     return prefix + "-" + UUID.randomUUID() + "@example.com";
   }
@@ -93,15 +138,36 @@ public final class Api {
     request.dispose();
   }
 
+  /** The admin or agent with this email, or null. */
+  private JsonObject findUser(String email) {
+    for (JsonElement user : json(request.get("/api/users")).getAsJsonArray("users")) {
+      JsonObject found = user.getAsJsonObject();
+      if (found.get("email").getAsString().equalsIgnoreCase(email)) return found;
+    }
+    return null;
+  }
+
+  private static void tryTo(String what, Runnable action) {
+    try {
+      action.run();
+    } catch (RuntimeException error) {
+      System.out.println("[CLEANUP] Could not " + what + ": " + error.getMessage());
+    }
+  }
+
   private JsonObject post(String path, Map<String, String> data) {
     return json(request.post(path, RequestOptions.create().setData(data)));
   }
 
-  private static JsonObject json(APIResponse response) {
+  private static void check(APIResponse response) {
     if (!response.ok()) {
       throw new IllegalStateException(
           response.url() + " answered " + response.status() + ": " + response.text());
     }
+  }
+
+  private static JsonObject json(APIResponse response) {
+    check(response);
     return JsonParser.parseString(response.text()).getAsJsonObject();
   }
 }
