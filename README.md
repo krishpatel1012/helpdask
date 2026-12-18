@@ -63,7 +63,7 @@ bun run test:e2e
 ```
 
 ### Java tests you can watch
-`e2e-java/` (Playwright Java, TestNG, Allure) goes through the main admin and agent features in a visible, maximized browser, slowly and one test at a time. Each element is outlined before it is used, and every step is printed in the console. It uses the same `server/.env.test`, test database and Chromium as above, and needs a JDK (17 or later) with `JAVA_HOME` set; Maven is downloaded on the first run.
+`e2e-java/` (Playwright Java, TestNG, Allure) goes through the main admin and agent features in a visible, maximized browser, slowly and one test at a time. Each element is outlined before it is used, and every step is printed in the console. It uses the same `server/.env.test`, test database and Chromium as above, and needs a JDK 25 or later with `JAVA_HOME` set; Maven is downloaded on the first run.
 
 ```sh
 # Stop `bun run dev` first: Vite allows one dev server per project
