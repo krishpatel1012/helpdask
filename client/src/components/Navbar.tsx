@@ -9,11 +9,11 @@ import { Role } from "../lib/role";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "./ThemeToggle";
 
-// Outlined buttons on the dark teal panel.
+// Outlined buttons on the deep ink panel.
 const PANEL_BUTTON =
   "border-sidebar-border bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground dark:bg-transparent dark:hover:bg-sidebar-accent";
 
-// Sidebar on wide screens, a bar across the top on phones. A deep teal panel in both modes.
+// Sidebar on wide screens, a bar across the top on phones. A deep ink panel in both modes.
 export function Navbar() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();

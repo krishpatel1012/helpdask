@@ -21,7 +21,7 @@ import {
 const CLOCK_TICK_MS = 30_000;
 
 // The bell in the sidebar: how many notifications are unread, and the newest ones in a popover.
-// `className` styles the button for the teal panel.
+// `className` styles the button for the ink sidebar.
 export function NotificationBell({ className }: { className?: string }) {
   const { data, isPending, isError, error } = useQuery(notificationsQuery);
   const queryClient = useQueryClient();
