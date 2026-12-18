@@ -4,6 +4,8 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
 import io.qameta.allure.Allure;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Every browser action of the tests goes through here: it is printed ("[ADMIN] Clicking Sign
@@ -47,6 +49,15 @@ public final class Steps {
     step("Reloading the page", () -> page.reload());
   }
 
+  public void goBack() {
+    step("Going back in the browser", () -> page.goBack());
+  }
+
+  /** Puts this window in front, when a test uses two. */
+  public void focus() {
+    step("Switching to this window", () -> page.bringToFront());
+  }
+
   public void click(String name, Locator element) {
     step(
         "Clicking " + name,
@@ -77,6 +88,18 @@ public final class Steps {
           assertion.run();
           highlight(element);
         });
+  }
+
+  /** Returns what `reader` finds in `element`, e.g. a number to compare with later. */
+  public <T> T read(String what, Locator element, Supplier<T> reader) {
+    AtomicReference<T> value = new AtomicReference<>();
+    step(
+        "Reading " + what,
+        () -> {
+          highlight(element);
+          value.set(reader.get());
+        });
+    return value.get();
   }
 
   private void type(String description, Locator field, String value) {

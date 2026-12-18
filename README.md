@@ -63,9 +63,9 @@ bun run test:e2e
 ```
 
 ### Java tests you can watch
-`e2e-java/` (Playwright Java, TestNG, Allure) goes through the main admin and agent features in a visible, maximized browser, slowly and one test at a time. Each element is outlined before it is used, and every step is printed in the console. It uses the same Chromium as above, and needs a JDK 25 or later with `JAVA_HOME` set; Maven is downloaded on the first run.
+`e2e-java/` (Playwright Java, TestNG, Allure) goes through the admin and agent features in a visible, maximized browser, slowly and one test at a time (two windows for the notification tests). Each test is named after its test case (`TC_ADM_05 ...`); a case that works the same for both roles runs as one of them. Each element is outlined before it is used, and every step is printed in the console. It uses the same Chromium as above, and needs a JDK 25 or later with `JAVA_HOME` set; Maven is downloaded on the first run.
 
-It tests the site in `baseUrl` (`e2e-java/src/test/resources/config.properties`), now the **live Railway site**. Each run adds about 8 tickets and one agent to its real database; at the end it closes those tickets and deletes that agent (not if you stop it halfway). The demo agent stays. `AUTO_RESOLVE` must be off on that site. With an empty `baseUrl` it starts a local server with `server/.env.test` and the test database instead; stop `bun run dev` first in that case.
+It tests the site in `baseUrl` (`e2e-java/src/test/resources/config.properties`), now the **live Railway site**. Each run adds about 45 tickets and 25 agents to its real database. It closes the tickets after each test and deletes the agents at the end; if you stop it halfway, the agents of that run stay. The demo agent stays. `AUTO_RESOLVE` must be off on that site. With an empty `baseUrl` it starts a local server with `server/.env.test` and the test database instead; stop `bun run dev` first in that case.
 
 ```sh
 # One-time setup for the live site: fill in its admin, a demo agent and the webhook secret

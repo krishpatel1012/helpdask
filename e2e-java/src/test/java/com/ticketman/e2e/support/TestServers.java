@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Empties and seeds the test database, then runs the API and the client for the tests. Does the
- * same as `webServer` in playwright.config.ts: keep in sync.
+ * same as `webServer` in playwright.config.ts: keep in sync. Only here the AI is switched off too.
  */
 public final class TestServers {
   private static final Path LOGS = Path.of("target", "server-logs");
@@ -70,6 +70,9 @@ public final class TestServers {
     env.put("NODE_ENV", "development");
     // server/.env may turn it on, which would hide new tickets and call the real AI.
     env.put("AUTO_RESOLVE", "off");
+    // Bun also loads server/.env: its key would let the server classify every new ticket with the
+    // real AI. Blank, not left out, so that it wins over the file.
+    env.put("GROQ_API_KEY", "");
     // The seeded admin is the one the tests sign in as.
     env.put("SEED_ADMIN_EMAIL", Config.ADMIN.email());
     env.put("SEED_ADMIN_PASSWORD", Config.ADMIN.password());

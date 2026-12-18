@@ -2,16 +2,24 @@ package com.ticketman.e2e.tests;
 
 import com.ticketman.e2e.support.Api;
 import com.ticketman.e2e.support.BaseTest;
+import io.qameta.allure.Description;
+import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
+import io.qameta.allure.Owner;
+import io.qameta.allure.Severity;
+import io.qameta.allure.SeverityLevel;
+import io.qameta.allure.Story;
 import org.testng.annotations.Test;
 
-@Feature("Agent")
+/** The agent's main flows. The other classes hold the rest of the cases. */
+@Epic("Agent flows")
+@Owner("agent")
 public class AgentTest extends BaseTest {
-  public AgentTest() {
-    super("AGENT");
-  }
-
-  @Test(priority = 1, description = "Agent 1: sign in and find the assigned ticket")
+  @Test(priority = 1, description = "TC_AUTH_02, TC_DSH_03 Agent signs in and finds the assigned ticket")
+  @Feature("Sign in")
+  @Story("Valid credentials")
+  @Severity(SeverityLevel.BLOCKER)
+  @Description("Covers TC_AUTH_02; the ticket is in Your queue and on My tickets.")
   public void seeAssignedTicket() {
     Api.Ticket mine = api.createTicketForAgent("Assigned to the demo agent");
     Api.Ticket other = api.createTicket("Assigned to nobody");
@@ -24,7 +32,11 @@ public class AgentTest extends BaseTest {
     tickets.checkNotListed(other.subject());
   }
 
-  @Test(priority = 2, description = "Agent 2: open a ticket from the notification bell")
+  @Test(priority = 2, description = "TC_NTF_02 Agent opens a ticket from the notification bell")
+  @Feature("Notification bell")
+  @Story("Open a notification")
+  @Severity(SeverityLevel.CRITICAL)
+  @Description("Covers TC_NTF_02: the ticket opens and the notification is marked as read.")
   public void openNotification() {
     Api.Ticket assigned = api.createTicketForAgent("New ticket for you");
     login.signInAs(api.demoAgent());
@@ -37,27 +49,11 @@ public class AgentTest extends BaseTest {
     sidebar.checkNotificationRead(assigned.subject());
   }
 
-  @Test(priority = 3, description = "Agent 3: reply to a ticket and resolve it")
-  public void replyAndResolve() {
-    String reply = "Hi Riya, please sign out and in again. That fixes the blank page.";
-    Api.Ticket assigned = api.createTicketForAgent("Please help with my course");
-    login.signInAs(api.demoAgent());
-    home.checkQueueHas(assigned.subject());
-    sidebar.open("My tickets");
-    tickets.openTicket(assigned.subject());
-    ticket.checkShown(assigned);
-
-    ticket.writeReply(reply);
-    ticket.sendReply();
-    ticket.checkOnlyReply(reply);
-    ticket.choose("Status", "Resolved");
-
-    sidebar.open("Dashboard");
-    home.checkShown(api.demoAgent().name());
-    home.checkQueueDoesNotHave(assigned.subject());
-  }
-
-  @Test(priority = 4, description = "Agent 4: an agent can't see the users")
+  @Test(priority = 3, description = "TC_ACC_01, TC_ACC_02, TC_ACC_03 Agent can't see the users")
+  @Feature("Access control")
+  @Story("Users page is for admins")
+  @Severity(SeverityLevel.BLOCKER)
+  @Description("Covers TC_ACC_01 to 03: no link, /users goes to the home page, and the API answers 403.")
   public void usersPageIsBlocked() {
     login.signInAs(api.demoAgent());
     sidebar.checkNoLink("Users");

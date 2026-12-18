@@ -6,9 +6,12 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
 import com.ticketman.e2e.support.Steps;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class Sidebar {
+  private static final Pattern OPEN_COUNT = Pattern.compile("\\((\\d+) open\\)");
+
   private final Steps steps;
   private final Page page;
 
@@ -28,6 +31,26 @@ public final class Sidebar {
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign out")));
   }
 
+  /** The number of open tickets next to Tickets or My tickets. */
+  public int readOpenCount(String name) {
+    Locator link = link(name).filter(new Locator.FilterOptions().setHasText(OPEN_COUNT));
+    return steps.read(
+        "the count of " + name,
+        link,
+        () -> {
+          Matcher count = OPEN_COUNT.matcher(link.textContent());
+          if (!count.find()) throw new IllegalStateException("No count next to " + name);
+          return Integer.parseInt(count.group(1));
+        });
+  }
+
+  public void checkOpenCount(String name, int expected) {
+    steps.check(
+        name + " shows " + expected + " open",
+        link(name),
+        () -> assertThat(link(name)).containsText("(" + expected + " open)"));
+  }
+
   public void checkNoLink(String name) {
     steps.check("the sidebar has no " + name + " link", () -> assertThat(link(name)).hasCount(0));
   }
@@ -43,6 +66,28 @@ public final class Sidebar {
         () ->
             assertThat(bell())
                 .hasAttribute("aria-label", Pattern.compile("^Notifications, \\d+ unread$")));
+  }
+
+  /** @param count 0 means that the bell shows no number at all */
+  public void checkUnreadNotifications(int count) {
+    String label = count == 0 ? "Notifications" : "Notifications, " + count + " unread";
+    steps.check(
+        "the bell shows " + count + " unread",
+        bell(),
+        () -> assertThat(bell()).hasAttribute("aria-label", label));
+  }
+
+  public void markAllNotificationsRead() {
+    steps.click(
+        "Mark all as read",
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Mark all as read")));
+  }
+
+  /** With the list open. */
+  public void checkNoNotifications() {
+    Locator empty =
+        page.getByText("No notifications", new Page.GetByTextOptions().setExact(true));
+    steps.check("there are no notifications", empty, () -> assertThat(empty).isVisible());
   }
 
   public void openNotification(String subject) {

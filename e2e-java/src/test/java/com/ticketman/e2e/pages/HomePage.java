@@ -33,8 +33,47 @@ public final class HomePage {
   }
 
   public void checkTeamNumber(String name) {
-    Locator number = page.getByRole(AriaRole.GROUP, new Page.GetByRoleOptions().setName(name));
+    Locator number = teamNumber(name);
     steps.check("\"" + name + "\" is shown", number, () -> assertThat(number).isVisible());
+  }
+
+  public int readTeamNumber(String name) {
+    Locator value = teamNumber(name).getByRole(AriaRole.PARAGRAPH);
+    return steps.read(
+        "\"" + name + "\"",
+        teamNumber(name),
+        () -> Integer.parseInt(value.innerText().replaceAll("\\D", "")));
+  }
+
+  public void checkTeamNumber(String name, int expected) {
+    Locator value = teamNumber(name).getByRole(AriaRole.PARAGRAPH);
+    steps.check(
+        "\"" + name + "\" is " + expected,
+        teamNumber(name),
+        () -> assertThat(value).hasText("%,d".formatted(expected)));
+  }
+
+  public void checkQueueShown() {
+    steps.check("Your queue is shown", queue(), () -> assertThat(queue()).isVisible());
+  }
+
+  /** @param mode dark or light */
+  public void switchTheme(String mode) {
+    steps.click(
+        "Switch to " + mode + " mode",
+        page.getByRole(
+            AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Switch to " + mode + " mode")));
+  }
+
+  public void checkTheme(String mode) {
+    Locator html = page.locator("html");
+    Pattern dark = Pattern.compile("\\bdark\\b");
+    steps.check(
+        "the page is in " + mode + " mode",
+        () -> {
+          if (mode.equals("dark")) assertThat(html).hasClass(dark);
+          else assertThat(html).not().hasClass(dark);
+        });
   }
 
   public void checkQueueHas(String subject) {
@@ -52,6 +91,10 @@ public final class HomePage {
           assertThat(queue().getByRole(AriaRole.STATUS)).hasCount(0);
           assertThat(queue()).not().containsText(subject);
         });
+  }
+
+  private Locator teamNumber(String name) {
+    return page.getByRole(AriaRole.GROUP, new Page.GetByRoleOptions().setName(name));
   }
 
   private Locator queue() {

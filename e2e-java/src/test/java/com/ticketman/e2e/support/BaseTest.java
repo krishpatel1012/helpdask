@@ -1,11 +1,8 @@
 package com.ticketman.e2e.support;
 
 import com.microsoft.playwright.Browser;
-import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
-import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
-import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
 import com.ticketman.e2e.pages.HomePage;
 import com.ticketman.e2e.pages.LoginPage;
@@ -13,14 +10,11 @@ import com.ticketman.e2e.pages.Sidebar;
 import com.ticketman.e2e.pages.TicketPage;
 import com.ticketman.e2e.pages.TicketsPage;
 import com.ticketman.e2e.pages.UsersPage;
+import com.ticketman.e2e.support.Config.Account;
 import io.qameta.allure.Allure;
-import io.qameta.allure.AttachmentOptions;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import io.qameta.allure.Owner;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.testng.IHookCallBack;
@@ -29,19 +23,24 @@ import org.testng.ITestResult;
 import org.testng.annotations.AfterSuite;
 import org.testng.annotations.BeforeSuite;
 
-/** Starts everything once per run, and gives each test its own maximized, recorded window. */
+/**
+ * Starts everything once per run, and gives each test its own maximized, recorded window.
+ *
+ * <p>A test runs as the role named by @Owner("admin") or @Owner("agent") on its method or class.
+ */
 public abstract class BaseTest implements IHookable {
-  private static final Path VIDEOS = Path.of("target", "videos");
-
   // Static: TestNG runs the suite methods on one test object only.
   private static TestServers servers;
   private static Playwright playwright;
   private static Browser browser;
   protected static Api api;
 
-  private final String role;
-  private BrowserContext context;
+  private final List<Window> windows = new ArrayList<>();
 
+  /** Who the running test signs in as. */
+  protected Role role;
+
+  // The test's own window; openWindow opens another one.
   protected Steps steps;
   protected LoginPage login;
   protected HomePage home;
@@ -49,11 +48,6 @@ public abstract class BaseTest implements IHookable {
   protected UsersPage users;
   protected TicketsPage tickets;
   protected TicketPage ticket;
-
-  /** @param role shown before each step in the console, e.g. ADMIN */
-  protected BaseTest(String role) {
-    this.role = role;
-  }
 
   @BeforeSuite
   public void startAll() throws Exception {
@@ -70,7 +64,8 @@ public abstract class BaseTest implements IHookable {
         Playwright.create(
             new Playwright.CreateOptions()
                 .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
-    PlaywrightAssertions.setDefaultAssertionTimeout(10_000);
+    // Signing in takes 3 to 8 seconds on the live site, sometimes more.
+    PlaywrightAssertions.setDefaultAssertionTimeout(Config.isRemote() ? 30_000 : 10_000);
     api = new Api(playwright);
     api.signInAsAdmin();
     api.createDemoAgent();
@@ -105,58 +100,57 @@ public abstract class BaseTest implements IHookable {
   @Override
   public void run(IHookCallBack callBack, ITestResult result) {
     System.out.println("\n=== " + result.getMethod().getDescription() + " ===");
-    openWindow();
+    role = ownerOf(result.getMethod().getConstructorOrMethod().getMethod());
+    Window window = openWindow(role);
+    steps = window.steps;
+    login = window.login;
+    home = window.home;
+    sidebar = window.sidebar;
+    users = window.users;
+    tickets = window.tickets;
+    ticket = window.ticket;
     try {
       callBack.runTestMethod(result);
     } finally {
       System.out.println("[" + role + "] " + (result.getThrowable() == null ? "PASSED" : "FAILED"));
-      closeWindow(result);
+      closeWindows(getClass().getSimpleName() + "-" + result.getMethod().getMethodName());
+      // Open tickets would fill the admin's queue and counts in the tests that follow.
+      api.closeTickets();
     }
   }
 
-  private void openWindow() {
-    context =
-        browser.newContext(
-            new Browser.NewContextOptions()
-                .setBaseURL(Config.clientUrl())
-                .setViewportSize(null)
-                .setRecordVideoDir(VIDEOS)
-                .setRecordVideoSize(1280, 720));
-    steps = new Steps(context.newPage(), role);
-    login = new LoginPage(steps);
-    home = new HomePage(steps);
-    sidebar = new Sidebar(steps);
-    users = new UsersPage(steps);
-    tickets = new TicketsPage(steps);
-    ticket = new TicketPage(steps);
+  /** Opens one more window with its own session, for a test with two people. */
+  protected Window openWindow(Role role) {
+    Window window = new Window(browser, role);
+    windows.add(window);
+    return window;
   }
 
-  // Problems here are printed, not thrown: they must not hide why a test failed.
-  private void closeWindow(ITestResult result) {
-    Page page = steps.page();
-    try {
-      page.waitForTimeout(Config.endPauseMs());
-      Allure.attachment(
-          "Final page",
-          "image/png",
-          new ByteArrayInputStream(page.screenshot()),
-          AttachmentOptions.withFileExtension(".png"));
-    } catch (PlaywrightException error) {
-      System.out.println("Could not take the screenshot: " + error.getMessage());
+  /** The admin, or a new agent: without tickets or notifications of other tests. */
+  protected Account newAccount(Role role) {
+    return role == Role.ADMIN ? Config.ADMIN : api.createAgent();
+  }
+
+  /** Signs in as `newAccount` of this role. */
+  protected Account signInAs(Role role) {
+    Account account = newAccount(role);
+    login.signInAs(account);
+    return account;
+  }
+
+  private void closeWindows(String videoName) {
+    for (Window window : windows) {
+      window.close(videoName, windows.size() > 1 ? window.label() : "");
     }
-    try {
-      Path recorded = page.video().path();
-      // The video is only complete once the context is closed.
-      context.close();
-      String name = getClass().getSimpleName() + "-" + result.getMethod().getMethodName();
-      Path video = VIDEOS.resolve(name + ".webm");
-      Files.move(recorded, video, StandardCopyOption.REPLACE_EXISTING);
-      try (InputStream in = Files.newInputStream(video)) {
-        Allure.attachment(
-            "Video", "video/webm", in, AttachmentOptions.withFileExtension(".webm"));
-      }
-    } catch (PlaywrightException | IOException error) {
-      System.out.println("Could not save the video: " + error.getMessage());
+    windows.clear();
+  }
+
+  private static Role ownerOf(Method method) {
+    Owner owner = method.getAnnotation(Owner.class);
+    if (owner == null) owner = method.getDeclaringClass().getAnnotation(Owner.class);
+    if (owner == null) {
+      throw new IllegalStateException(method + " needs @Owner(\"admin\") or @Owner(\"agent\").");
     }
+    return Role.fromOwner(owner.value());
   }
 }
