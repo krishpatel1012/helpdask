@@ -9,7 +9,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
 
-/** Settings from config.properties and the server's test environment (server/.env.test). */
+/**
+ * Settings from config.properties, plus the secrets of the tested site: e2e-java/.env when baseUrl is
+ * set, else the local server's test environment (server/.env.test).
+ */
 public final class Config {
   public record Account(String name, String email, String password) {}
 
@@ -17,14 +20,32 @@ public final class Config {
   public static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
 
   private static final Properties PROPERTIES = loadProperties();
+  private static final String BASE_URL =
+      PROPERTIES.getProperty("baseUrl", "").trim().replaceFirst("/+$", "");
+  private static final String ENV_FILE = isRemote() ? "e2e-java/.env" : "server/.env.test";
   private static final Map<String, String> SERVER_ENV = loadServerEnv();
 
   public static final Account ADMIN =
-      new Account("Admin", get("admin.email"), get("admin.password"));
+      isRemote()
+          ? new Account(
+              serverEnv("E2E_ADMIN_NAME"),
+              serverEnv("E2E_ADMIN_EMAIL"),
+              serverEnv("E2E_ADMIN_PASSWORD"))
+          : new Account("Admin", get("admin.email"), get("admin.password"));
   public static final Account AGENT =
-      new Account(get("agent.name"), get("agent.email"), get("agent.password"));
+      isRemote()
+          ? new Account(
+              serverEnv("E2E_AGENT_NAME"),
+              serverEnv("E2E_AGENT_EMAIL"),
+              serverEnv("E2E_AGENT_PASSWORD"))
+          : new Account(get("agent.name"), get("agent.email"), get("agent.password"));
 
   private Config() {}
+
+  /** True when a deployed site is tested: its database is real and is never reset. */
+  public static boolean isRemote() {
+    return !BASE_URL.isEmpty();
+  }
 
   public static int slowMo() {
     return Integer.parseInt(get("slowMo"));
@@ -43,7 +64,7 @@ public final class Config {
   }
 
   public static String clientUrl() {
-    return "http://localhost:" + clientPort();
+    return isRemote() ? BASE_URL : "http://localhost:" + clientPort();
   }
 
   public static String serverUrl() {
@@ -57,7 +78,7 @@ public final class Config {
   public static String serverEnv(String key) {
     String value = SERVER_ENV.get(key);
     if (value == null || value.isBlank()) {
-      throw new IllegalStateException("Set " + key + " in server/.env.test");
+      throw new IllegalStateException("Set " + key + " in " + ENV_FILE);
     }
     return value;
   }
@@ -83,10 +104,10 @@ public final class Config {
 
   // KEY=value lines, with optional quotes around the value.
   private static Map<String, String> loadServerEnv() {
-    Path file = ROOT.resolve("server/.env.test");
+    Path file = ROOT.resolve(ENV_FILE);
     if (!Files.exists(file)) {
       throw new IllegalStateException(
-          "Cannot read server/.env.test. Copy server/.env.test.example to create it.");
+          "Cannot read " + ENV_FILE + ". Copy " + ENV_FILE + ".example to create it.");
     }
     Map<String, String> env = new LinkedHashMap<>();
     try {
