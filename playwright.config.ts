@@ -34,7 +34,12 @@ export default defineConfig({
   // The HTML report goes to e2e-report/ (git-ignored). After a local run Playwright serves it,
   // prints its link (http://localhost:9323) and opens it; Ctrl+C ends the command.
   // PLAYWRIGHT_HTML_OPEN=never (and CI) skips that; `bun run test:e2e:report` opens it later.
-  reporter: [["list"], ["html", { open: htmlReportOpen(), outputFolder: "e2e-report", port: 9323 }]],
+  // allure-playwright writes raw results to allure-results/ (git-ignored).
+  reporter: [
+    ["list"],
+    ["html", { open: htmlReportOpen(), outputFolder: "e2e-report", port: 9323 }],
+    ["allure-playwright"],
+  ],
   use: {
     baseURL: `http://localhost:${CLIENT_PORT}`,
     trace: "retain-on-failure",

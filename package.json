@@ -13,13 +13,17 @@
     "test:e2e:full": "playwright test --config playwright.full.config.ts",
     "test:e2e:full:ui": "playwright test --config playwright.full.config.ts --ui",
     "test:e2e:full:report": "playwright show-report e2e-full-report --port 9324",
+    "allure:generate": "bun --bun allure generate allure-results --output allure-report --clean",
+    "allure:open": "bun --bun allure open allure-report --host 127.0.0.1 --port 9325",
+    "allure:clean": "rm -rf allure-results allure-report",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
+    "allure": "^3.34.1",
+    "allure-playwright": "^3.16.0",
     "typescript": "^7.0.2"
   }
 }
- 
