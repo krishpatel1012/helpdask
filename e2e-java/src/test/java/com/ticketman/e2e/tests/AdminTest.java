@@ -75,12 +75,12 @@ public class AdminTest extends BaseTest {
     ticket.checkShown(created);
 
     ticket.choose("Category", "Technical question");
-    ticket.choose("Assigned to", Config.AGENT.name());
+    ticket.choose("Assigned to", api.demoAgent().name());
     ticket.choose("Status", "Resolved");
 
     steps.reload();
     ticket.checkValue("Category", "Technical question");
-    ticket.checkValue("Assigned to", Config.AGENT.name());
+    ticket.checkValue("Assigned to", api.demoAgent().name());
     ticket.checkValue("Status", "Resolved");
   }
 
