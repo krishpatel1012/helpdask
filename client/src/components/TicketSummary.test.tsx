@@ -5,14 +5,14 @@ import { api } from "../lib/api";
 import { renderWithQueryClient } from "../test/render";
 import { TicketSummary } from "./TicketSummary";
 
-function httpError(status: number) {
+function httpError(status: number, code?: string) {
   const config = { headers: new AxiosHeaders() };
   return new AxiosError("Request failed", String(status), config, null, {
     status,
     statusText: "",
     headers: {},
     config,
-    data: { error: "The AI is busy right now. Try again in a minute." },
+    data: { error: "The AI is busy right now. Try again in a minute.", code },
   });
 }
 
@@ -90,5 +90,16 @@ describe("TicketSummary", () => {
     expect(
       screen.queryByText("The AI is busy right now. Try again in a minute."),
     ).not.toBeInTheDocument();
+  });
+
+  it("says when the daily AI limit is reached", async () => {
+    vi.spyOn(api, "post").mockRejectedValue(httpError(503, "daily_limit"));
+    renderWithQueryClient(<TicketSummary ticketId={7} />);
+
+    fireEvent.click(summarizeButton());
+
+    expect(
+      await screen.findByText("The daily AI limit has been reached. Try again later."),
+    ).toBeInTheDocument();
   });
 });

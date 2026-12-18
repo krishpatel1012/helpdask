@@ -139,7 +139,8 @@ ticketsRouter.post("/:id/replies/polish", async (req, res) => {
     if (error instanceof TicketNotFoundError) {
       res.status(404).json({ error: error.message });
     } else if (error instanceof AiUnavailableError) {
-      res.status(503).json({ error: error.message });
+      // `code` is left out of the JSON when undefined.
+      res.status(503).json({ error: error.message, code: error.code });
     } else {
       throw error;
     }
@@ -162,7 +163,8 @@ ticketsRouter.post("/:id/summary", async (req, res) => {
     if (error instanceof TicketNotFoundError) {
       res.status(404).json({ error: error.message });
     } else if (error instanceof AiUnavailableError) {
-      res.status(503).json({ error: error.message });
+      // `code` is left out of the JSON when undefined.
+      res.status(503).json({ error: error.message, code: error.code });
     } else {
       throw error;
     }

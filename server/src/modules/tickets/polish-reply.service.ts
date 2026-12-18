@@ -1,6 +1,13 @@
 import type { GroqLanguageModelOptions } from "@ai-sdk/groq";
 import { generateText } from "ai";
-import { AiUnavailableError, aiConfigured, replyModel } from "../../lib/ai";
+import {
+  AI_BUSY_POLISH,
+  AI_DAILY_LIMIT_POLISH,
+  AiUnavailableError,
+  aiConfigured,
+  aiUnavailable,
+  replyModel,
+} from "../../lib/ai";
 import { prisma } from "../../lib/db";
 import type { PolishReplyInput } from "./tickets.schema";
 import { TicketNotFoundError } from "./tickets.service";
@@ -73,6 +80,6 @@ export async function polishReply(
     return `${greeting(ticket.studentName)}\n\n${polished}\n\n${signature(agentName)}`;
   } catch (error) {
     console.error("Polishing a reply failed:", error);
-    throw new AiUnavailableError();
+    throw aiUnavailable(error, AI_BUSY_POLISH, AI_DAILY_LIMIT_POLISH);
   }
 }

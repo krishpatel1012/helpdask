@@ -35,14 +35,14 @@ const ticket: TicketDetail = {
   replies: [],
 };
 
-function httpError(status: number) {
+function httpError(status: number, data: object = {}) {
   const config = { headers: new AxiosHeaders() };
   return new AxiosError("Request failed", String(status), config, null, {
     status,
     statusText: "",
     headers: {},
     config,
-    data: {},
+    data,
   });
 }
 
@@ -365,6 +365,21 @@ describe("ReplyForm", () => {
       expect(replyBox()).toHaveValue("refund done");
       expect(polishButton()).toBeEnabled();
       expect(sendButton()).toBeEnabled();
+    });
+
+    it("says when the daily AI limit is reached", async () => {
+      vi.spyOn(api, "post").mockRejectedValue(httpError(503, { code: "daily_limit" }));
+      renderWithQueryClient(<ReplyForm ticketId={7} />);
+
+      type("refund done");
+      fireEvent.click(polishButton());
+
+      expect(
+        await screen.findByText(
+          "The daily AI limit has been reached. Try again later, or send your reply as it is.",
+        ),
+      ).toBeInTheDocument();
+      expect(replyBox()).toHaveValue("refund done");
     });
 
     it("does not send the reply: the agent sends the polished text with Send reply", async () => {

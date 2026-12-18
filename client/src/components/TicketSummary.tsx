@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { summarizeTicket } from "../lib/tickets";
+import { isDailyAiLimit, summarizeTicket } from "../lib/tickets";
 
 // The "Summarize" button under the email on the ticket detail page (pages/TicketDetailPage.tsx).
 // Each click asks the AI for a new summary of the email and its replies; nothing is saved.
@@ -36,8 +36,10 @@ export function TicketSummary({ ticketId }: { ticketId: number }) {
         <Alert variant="destructive">
           <CircleAlert />
           <AlertDescription>
-            {/* Keep in sync with AI_BUSY_SUMMARY in server/src/lib/ai.ts. */}
-            The AI is busy right now. Try again in a minute.
+            {/* Keep in sync with AI_DAILY_LIMIT_SUMMARY and AI_BUSY_SUMMARY in server/src/lib/ai.ts. */}
+            {isDailyAiLimit(summary.error)
+              ? "The daily AI limit has been reached. Try again later."
+              : "The AI is busy right now. Try again in a minute."}
           </AlertDescription>
         </Alert>
       ) : summary.isSuccess ? (

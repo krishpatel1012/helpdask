@@ -1,6 +1,13 @@
 import type { GroqLanguageModelOptions } from "@ai-sdk/groq";
 import { generateText } from "ai";
-import { AI_BUSY_SUMMARY, AiUnavailableError, aiConfigured, replyModel } from "../../lib/ai";
+import {
+  AI_BUSY_SUMMARY,
+  AI_DAILY_LIMIT_SUMMARY,
+  AiUnavailableError,
+  aiConfigured,
+  aiUnavailable,
+  replyModel,
+} from "../../lib/ai";
 import { prisma } from "../../lib/db";
 import { TicketNotFoundError } from "./tickets.service";
 
@@ -96,6 +103,6 @@ export async function summarizeTicket(ticketId: number) {
     return summary;
   } catch (error) {
     console.error("Summarizing a ticket failed:", error);
-    throw new AiUnavailableError(AI_BUSY_SUMMARY);
+    throw aiUnavailable(error, AI_BUSY_SUMMARY, AI_DAILY_LIMIT_SUMMARY);
   }
 }
