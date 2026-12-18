@@ -79,7 +79,7 @@ ticketsRouter.patch("/:id", async (req, res) => {
   }
 
   try {
-    res.json({ ticket: await updateTicket(params.data.id, parsed.data) });
+    res.json({ ticket: await updateTicket(params.data.id, parsed.data, res.locals.user.id) });
   } catch (error) {
     if (error instanceof TicketNotFoundError) {
       res.status(404).json({ error: error.message });

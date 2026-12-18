@@ -11,7 +11,12 @@ const findUnique = mock();
 const findMany = mock();
 const updateMany = mock();
 const createReply = mock();
-const tx = { ticket: { updateMany }, reply: { create: createReply } };
+const deleteNotifications = mock();
+const tx = {
+  ticket: { updateMany },
+  reply: { create: createReply },
+  notification: { deleteMany: deleteNotifications },
+};
 const $transaction = mock(async (run: (client: typeof tx) => Promise<unknown>) => run(tx));
 mock.module("../../lib/db", () => ({
   prisma: { ticket: { findUnique, findMany, updateMany }, $transaction },
@@ -36,7 +41,7 @@ const REPLY = [
 ].join("\n\n");
 
 beforeEach(() => {
-  for (const fn of [generateText, findUnique, updateMany, createReply, $transaction]) {
+  for (const fn of [generateText, findUnique, updateMany, createReply, $transaction, deleteNotifications]) {
     fn.mockClear();
   }
   findMany.mockReset();
@@ -245,6 +250,24 @@ describe("autoResolveTicket", () => {
       id: 7,
       status: { in: ["New", "Processing"] },
     });
+  });
+
+  test("removes the agents' assignment notifications when the AI takes the ticket", async () => {
+    await autoResolveTicket(7);
+
+    expect(deleteNotifications).toHaveBeenCalledTimes(1);
+    expect(deleteNotifications).toHaveBeenCalledWith({
+      where: { ticketId: 7, type: "TicketAssigned" },
+    });
+  });
+
+  test("keeps the notifications when the AI could not take the ticket", async () => {
+    // Claimed (New -> Processing), but an agent changed the status before the AI was assigned.
+    updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
+
+    await autoResolveTicket(7);
+
+    expect(deleteNotifications).not.toHaveBeenCalled();
   });
 
   test("opens the ticket without asking the model when auto-resolve was turned off", async () => {

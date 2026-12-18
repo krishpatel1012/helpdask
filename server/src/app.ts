@@ -8,6 +8,7 @@ import { dashboardRouter } from "./modules/dashboard";
 import { healthRouter } from "./routes/health";
 import { inboundEmailRouter } from "./modules/inbound-email";
 import { meRouter } from "./routes/me";
+import { notificationsRouter } from "./modules/notifications";
 import { ticketsRouter } from "./modules/tickets";
 import { usersRouter } from "./modules/users";
 
@@ -29,6 +30,7 @@ app.use("/api/me", meRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/tickets", ticketsRouter);
 app.use("/api/dashboard", dashboardRouter);
+app.use("/api/notifications", notificationsRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found" });

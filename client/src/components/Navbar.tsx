@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "../lib/auth-client";
 import { dashboardQuery } from "../lib/dashboard";
 import { Role } from "../lib/role";
+import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "./ThemeToggle";
 
 // Outlined buttons on the dark teal panel.
@@ -38,19 +39,22 @@ export function Navbar() {
   return (
     <header className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0">
       <nav className="flex h-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:flex-col md:flex-nowrap md:items-stretch md:gap-1 md:px-3 md:py-6">
-        <Link
-          to="/"
-          className="mr-auto flex items-center gap-2.5 rounded-md px-2 text-base font-extrabold tracking-tight text-sidebar-primary focus-visible:outline-2 focus-visible:outline-sidebar-ring md:mr-0 md:mb-8"
-        >
-          {/* A ticket stub: the app's mark. */}
-          <span
-            aria-hidden
-            className="grid size-7 place-items-center rounded-md bg-sidebar-marker text-xs font-extrabold text-sidebar-primary-foreground"
+        <div className="mr-auto flex items-center gap-3 md:mr-0 md:mb-8 md:justify-between">
+          <Link
+            to="/"
+            className="flex items-center gap-2.5 rounded-md px-2 text-base font-extrabold tracking-tight text-sidebar-primary focus-visible:outline-2 focus-visible:outline-sidebar-ring"
           >
-            TM
-          </span>
-          Ticket Man
-        </Link>
+            {/* A ticket stub: the app's mark. */}
+            <span
+              aria-hidden
+              className="grid size-7 place-items-center rounded-md bg-sidebar-marker text-xs font-extrabold text-sidebar-primary-foreground"
+            >
+              TM
+            </span>
+            Ticket Man
+          </Link>
+          {user && <NotificationBell className={PANEL_BUTTON} />}
+        </div>
 
         <div className="order-last flex w-full gap-1 md:order-none md:w-auto md:flex-col">
           <SidebarLink to="/" end icon={LayoutDashboard}>

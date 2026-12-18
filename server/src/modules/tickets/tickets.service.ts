@@ -2,7 +2,8 @@ import { AI_AGENT_ID } from "../../lib/ai-agent";
 import { prisma } from "../../lib/db";
 import type { Prisma } from "../../generated/prisma/client";
 import { Role } from "../../lib/permissions";
-import { TicketStatus } from "../../generated/prisma/enums";
+import { NotificationType, TicketStatus } from "../../generated/prisma/enums";
+import { clearAssignmentNotifications } from "../notifications/notifications.service";
 import type { CreateReplyInput, ListTicketsQuery, UpdateTicketInput } from "./tickets.schema";
 
 // The only ticket fields sent to clients (ticket list and inbound email webhook).
@@ -88,29 +89,61 @@ function resolvedAtFor(status: TicketStatus | undefined, current: Date | null) {
 }
 
 // Changes the status, category and / or assignee (null = unassign); fields left out stay as
-// they are. Throws TicketNotFoundError or AssigneeNotFoundError (unknown, deleted or not an
+// they are. `actorId` is the logged-in user: assigning the ticket to someone else notifies
+// them (a TicketAssigned notification); assigning it to yourself, or to whoever already has
+// it, doesn't. Reassigning or unassigning it removes the previous assignee's TicketAssigned
+// notifications for it. Throws TicketNotFoundError or AssigneeNotFoundError (unknown, deleted or not an
 // admin / agent).
 export async function updateTicket(
   id: number,
   { status, category, assignedToId }: UpdateTicketInput,
+  actorId: string,
 ) {
   return prisma.$transaction(async (tx) => {
-    const ticket = await tx.ticket.findUnique({ where: { id }, select: { resolvedAt: true } });
-    if (!ticket) throw new TicketNotFoundError();
     if (assignedToId) {
       // Lock the user row until this transaction ends, so deleteUser can't mark them deleted
       // between the check below and the update: a delete running now finishes first (and the
       // check then sees deletedAt), and a later delete waits and then unassigns this ticket.
+      // Locked before the ticket, the same order as deleteUser, so the two can't deadlock.
       await tx.$queryRaw`SELECT 1 FROM "user" WHERE id = ${assignedToId} FOR SHARE`;
+    }
+    // Lock the ticket row too: two changes at the same moment then run one after the other, so
+    // the second one sees the assignee the first one set (and its notification).
+    await tx.$queryRaw`SELECT 1 FROM ticket WHERE id = ${id} FOR UPDATE`;
+    const ticket = await tx.ticket.findUnique({
+      where: { id },
+      select: { resolvedAt: true, assignedToId: true },
+    });
+    if (!ticket) throw new TicketNotFoundError();
+    if (assignedToId) {
       const assignee = await tx.user.findFirst({
         where: { AND: [{ id: assignedToId }, assignableUser] },
         select: { id: true },
       });
       if (!assignee) throw new AssigneeNotFoundError();
     }
+    if (assignedToId !== undefined && assignedToId !== ticket.assignedToId) {
+      await clearAssignmentNotifications(tx, id);
+      if (assignedToId && assignedToId !== actorId) {
+        await tx.notification.create({
+          data: {
+            type: NotificationType.TicketAssigned,
+            userId: assignedToId,
+            actorId,
+            ticketId: id,
+          },
+          select: { id: true },
+        });
+      }
+    }
     return tx.ticket.update({
       where: { id },
-      data: { status, category, assignedToId, resolvedAt: resolvedAtFor(status, ticket.resolvedAt) },
+      data: {
+        status,
+        category,
+        assignedToId,
+        resolvedAt: resolvedAtFor(status, ticket.resolvedAt),
+      },
       select: ticketDetailSelect,
     });
   });
