@@ -96,7 +96,12 @@ export function YourQueue() {
       ) : data.tickets.length === 0 ? (
         <CaughtUp />
       ) : (
-        <ol aria-label="Your open tickets, waiting longest first" className="grid gap-1 px-3 pb-3">
+        <ol
+          aria-label="Your open tickets, waiting longest first"
+          className="grid grid-cols-[minmax(0,1fr)] gap-1 px-3 pb-3"
+        >
+          {/* minmax(0, 1fr): a grid column otherwise grows to fit a long subject, which then
+              spills out of the card instead of being cut with "...". */}
           {data.tickets.map((ticket) => (
             <QueueRow key={ticket.id} ticket={ticket} waited={secondsSince(ticket.createdAt, now)} />
           ))}

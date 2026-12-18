@@ -3,6 +3,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { replyModel } from "../../lib/ai";
 import { AI_AGENT_ID } from "../../lib/ai-agent";
+import { clearAssignmentNotifications } from "../notifications/notifications.service";
 import { prisma } from "../../lib/db";
 import { autoResolveEnabled, knowledgeBase } from "../../lib/knowledge-base";
 import { TicketCategory, TicketStatus } from "../../generated/prisma/enums";
@@ -145,9 +146,13 @@ export async function autoResolveTicket(ticketId: number) {
 
   try {
     // Fails when the AI agent user is missing (run db:seed); the catch then escalates.
-    await prisma.ticket.updateMany({
-      where: { id: ticketId, status: TicketStatus.Processing },
-      data: { assignedToId: AI_AGENT_ID },
+    await prisma.$transaction(async (tx) => {
+      const taken = await tx.ticket.updateMany({
+        where: { id: ticketId, status: TicketStatus.Processing },
+        data: { assignedToId: AI_AGENT_ID },
+      });
+      // The AI has it now: an agent's "assigned you" notification for it is out of date.
+      if (taken.count > 0) await clearAssignmentNotifications(tx, ticketId);
     });
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },

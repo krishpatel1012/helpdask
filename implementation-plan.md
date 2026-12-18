@@ -20,7 +20,7 @@ Each phase has its own file in the `phases` folder, with its reason, task checkl
 | 2 | [Authentication and Users](phases/phase-02-authentication-and-users.md) | 10 | 1 | In progress |
 | 3 | [User Management (Admin Only)](phases/phase-03-user-management.md) | 6 | 2 | In progress |
 | 4 | [Ticket Data Model](phases/phase-04-ticket-data-model.md) | 6 | 1 | In progress |
-| 5 | [Ticket List and Ticket Detail](phases/phase-05-ticket-list-and-ticket-detail.md) | 9 | 2, 4 | In progress |
+| 5 | [Ticket List and Ticket Detail](phases/phase-05-ticket-list-and-ticket-detail.md) | 10 | 2, 4 | In progress |
 | 6 | [Receiving and Sending Email](phases/phase-06-receiving-and-sending-email.md) | 9 | 5, email service chosen | In progress |
 | 7 | [Knowledge Base](phases/phase-07-knowledge-base.md) | 6 | 2 | Not started |
 | 8 | [AI Features](phases/phase-08-ai-features.md) | 13 | 4, 7 | In progress |
@@ -28,7 +28,7 @@ Each phase has its own file in the `phases` folder, with its reason, task checkl
 | 10 | [Dashboard](phases/phase-10-dashboard.md) | 8 | 5 | In progress |
 | 11 | [Testing, Deployment and Handover](phases/phase-11-testing-deployment-and-handover.md) | 9 | All above, hosting chosen | In progress |
 
-Total: 89 tasks.
+Total: 90 tasks.
 
 
 ##Milestones

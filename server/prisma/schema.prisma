@@ -25,6 +25,9 @@ model User {
   assignedTickets Ticket[]
   // Replies this admin or agent wrote on tickets.
   replies         Reply[]
+  // Notifications this user sees, and the ones their actions caused (e.g. assigning a ticket).
+  notifications       Notification[] @relation("NotificationsReceived")
+  causedNotifications Notification[] @relation("NotificationsCaused")
 
   role       String?
   banned     Boolean?  @default(false)
@@ -128,6 +131,7 @@ model Ticket {
   assignedTo   User?           @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
   // Answers from admins and agents, oldest first on the detail page.
   replies      Reply[]
+  notifications Notification[]
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   // When the ticket first became Resolved or Closed (by the AI or an agent); cleared when it
@@ -163,4 +167,30 @@ model Reply {
   @@index([ticketId, createdAt])
   @@index([authorId])
   @@map("reply")
+}
+
+// What a notification is about. Only assignment for now; student replies come with Phase 6.
+enum NotificationType {
+  TicketAssigned
+}
+
+// Shown in the sidebar bell (GET /api/notifications). Created when someone else assigns a
+// ticket to this user (updateTicket in tickets.service.ts).
+model Notification {
+  id        Int              @id @default(autoincrement())
+  type      NotificationType
+  // Who sees it.
+  userId    String
+  user      User             @relation("NotificationsReceived", fields: [userId], references: [id], onDelete: Cascade)
+  // Who caused it (e.g. assigned the ticket). Users are soft-deleted, so the name stays.
+  actorId   String?
+  actor     User?            @relation("NotificationsCaused", fields: [actorId], references: [id], onDelete: SetNull)
+  ticketId  Int
+  ticket    Ticket           @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  // Null = unread.
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@map("notification")
 }
