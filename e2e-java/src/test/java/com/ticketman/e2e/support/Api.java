@@ -9,6 +9,7 @@ import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.RequestOptions;
 import com.ticketman.e2e.support.Config.Account;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +20,12 @@ public final class Api {
   public record Ticket(int id, String subject) {}
 
   public static final String STUDENT = "Riya Sharma";
-  public static final String EMAIL_TEXT = "Hi, when I click on my course I only see a blank page.";
+  // Asks for a person, so auto-resolve leaves the ticket for an agent (server/Knowledge-Base.md).
+  public static final String EMAIL_TEXT =
+      "Hi, when I click on my course I only see a blank page. Can I speak to a person, please?";
+
+  // Longer than classifying and answering one ticket may take on the server.
+  private static final Duration AUTO_RESOLVE_WAIT = Duration.ofMinutes(3);
 
   private final APIRequestContext request;
   private final List<Integer> createdTickets = new ArrayList<>();
@@ -100,7 +106,39 @@ public final class Api {
                 .setData(email));
     int id = json(response).getAsJsonObject("ticket").get("id").getAsInt();
     createdTickets.add(id);
+    waitUntilOpen(id);
     return new Ticket(id, unique);
+  }
+
+  /**
+   * With auto-resolve on, a new ticket first goes to the AI agent, which replaces any assignee, and
+   * is not in the list yet. Waits until it is left for an agent. Without auto-resolve it is Open at
+   * once.
+   */
+  private void waitUntilOpen(int id) {
+    long deadline = System.nanoTime() + AUTO_RESOLVE_WAIT.toNanos();
+    while (true) {
+      String status =
+          json(request.get("/api/tickets/" + id))
+              .getAsJsonObject("ticket")
+              .get("status")
+              .getAsString();
+      if (status.equals("Open")) return;
+      if (!status.equals("New") && !status.equals("Processing")) {
+        throw new IllegalStateException(
+            "Ticket " + id + " is " + status + ": auto-resolve answered it, so the test can't use it.");
+      }
+      if (System.nanoTime() > deadline) {
+        throw new IllegalStateException(
+            "Ticket " + id + " is still " + status + " after " + AUTO_RESOLVE_WAIT.toSeconds() + " s.");
+      }
+      try {
+        Thread.sleep(1_000);
+      } catch (InterruptedException error) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("Interrupted while waiting for ticket " + id, error);
+      }
+    }
   }
 
   public Ticket createTicketForAgent(String subject) {
