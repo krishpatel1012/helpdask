@@ -1,4 +1,5 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { z } from "zod";
 import { api } from "./api";
 
@@ -265,6 +266,14 @@ export async function addReply(id: string, values: CreateReplyValues): Promise<T
     values,
   );
   return data.ticket;
+}
+
+// True when polishing or summarizing failed because the AI's daily limit is reached (503 with
+// code "daily_limit", see server/src/lib/ai.ts), so trying again in a minute won't help.
+export function isDailyAiLimit(error: unknown) {
+  return (
+    isAxiosError<{ code?: unknown }>(error) && error.response?.data?.code === "daily_limit"
+  );
 }
 
 // POST /api/tickets/:id/replies/polish: the AI's improved version of a draft reply (validated

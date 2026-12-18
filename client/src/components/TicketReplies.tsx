@@ -12,6 +12,7 @@ import {
   addReply,
   type CreateReplyValues,
   createReplySchema,
+  isDailyAiLimit,
   polishReply,
   type TicketReply,
   ticketQuery,
@@ -147,8 +148,10 @@ export function ReplyForm({ ticketId }: { ticketId: number }) {
         <Alert variant="destructive">
           <CircleAlert />
           <AlertDescription>
-            {/* Keep in sync with AI_BUSY_POLISH in server/src/lib/ai.ts. */}
-            The AI is busy right now. Try again in a minute, or send your reply as it is.
+            {/* Keep in sync with AI_DAILY_LIMIT_POLISH and AI_BUSY_POLISH in server/src/lib/ai.ts. */}
+            {isDailyAiLimit(polish.error)
+              ? "The daily AI limit has been reached. Try again later, or send your reply as it is."
+              : "The AI is busy right now. Try again in a minute, or send your reply as it is."}
           </AlertDescription>
         </Alert>
       )}

@@ -10,7 +10,7 @@ mock.module("../../lib/db", () => ({ prisma: { ticket: { findUnique } } }));
 
 const { summarizeTicket } = await import("./summary.service");
 const { TicketNotFoundError } = await import("./tickets.service");
-const { AiUnavailableError } = await import("../../lib/ai");
+const { AI_DAILY_LIMIT_SUMMARY, AiUnavailableError } = await import("../../lib/ai");
 
 const BUSY = "The AI is busy right now. Try again in a minute.";
 
@@ -244,6 +244,17 @@ describe("summarizeTicket", () => {
 
     expect(error).toBeInstanceOf(AiUnavailableError);
     expect((error as Error).message).toBe(BUSY);
+  });
+
+  test("says the daily limit is reached when the model call fails on it", async () => {
+    generateText.mockRejectedValue(
+      Object.assign(new Error("Rate limit reached on requests per day (RPD)"), { statusCode: 429 }),
+    );
+
+    const error = await summarizeTicket(7).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(AiUnavailableError);
+    expect(error).toMatchObject({ message: AI_DAILY_LIMIT_SUMMARY, code: "daily_limit" });
   });
 
   test("throws AiUnavailableError when the model answers with nothing", async () => {
