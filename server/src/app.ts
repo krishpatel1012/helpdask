@@ -4,6 +4,8 @@ import express, { type ErrorRequestHandler } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
 import { blockAuthEndpoints } from "./middleware/block-auth-endpoints";
+import { requireTrustedOrigin } from "./middleware/require-trusted-origin";
+import { securityHeaders } from "./middleware/security-headers";
 import { dashboardRouter } from "./modules/dashboard";
 import { healthRouter } from "./routes/health";
 import { inboundEmailRouter } from "./modules/inbound-email";
@@ -13,6 +15,9 @@ import { ticketsRouter } from "./modules/tickets";
 import { usersRouter } from "./modules/users";
 
 export const app = express();
+// Don't tell visitors which framework runs the server.
+app.disable("x-powered-by");
+app.use(securityHeaders);
 
 // Better Auth endpoints that would skip the app's rules (impersonation, hard delete, ...).
 app.use("/api/auth", blockAuthEndpoints);
@@ -23,6 +28,9 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 // JSON itself (bigger size limit), so it is also mounted before express.json().
 app.use("/api/webhooks/inbound-email", inboundEmailRouter);
 
+// After the webhook (called by the email service, not a browser): the app's own routes
+// accept writes only from the client's origin.
+app.use("/api", requireTrustedOrigin);
 app.use(express.json());
 
 app.use("/api/health", healthRouter);
