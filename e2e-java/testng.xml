@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- One test at a time, so only one browser window is open. -->
+<suite name="Ticket Man" parallel="none" thread-count="1">
+  <test name="Admin and agent flows" preserve-order="true">
+    <classes>
+      <class name="com.ticketman.e2e.tests.AdminTest"/>
+      <class name="com.ticketman.e2e.tests.AgentTest"/>
+    </classes>
+  </test>
+</suite>

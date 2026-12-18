@@ -45,6 +45,8 @@ bun run dev
 | `bun run build` | Build client and server |
 | `bun run test:e2e` | Run the Playwright tests |
 | `bun run test:e2e:ui` | Run the Playwright tests in UI mode |
+| `bun run test:e2e:java` | Watch the Java tests run in a visible browser, then open their report |
+| `bun run test:e2e:java:report` | Open the last report of the Java tests again |
 | `bun run --filter server db:migrate` | Create and apply a database migration |
 | `bun run --filter server db:studio` | Open Prisma Studio to browse data |
 | `bun run db:down` | Stop the Docker database |
@@ -59,6 +61,20 @@ bunx playwright install chromium
 
 bun run test:e2e
 ```
+
+### Java tests you can watch
+`e2e-java/` (Playwright Java, TestNG, Allure) goes through the main admin and agent features in a visible, maximized browser, slowly and one test at a time. Each element is outlined before it is used, and every step is printed in the console. It uses the same `server/.env.test`, test database and Chromium as above, and needs a JDK (17 or later) with `JAVA_HOME` set; Maven is downloaded on the first run.
+
+```sh
+# Stop `bun run dev` first: Vite allows one dev server per project
+# Runs the tests, then opens the report: steps, final screenshot and video of every test
+bun run test:e2e:java
+
+# Opens the last report again
+bun run test:e2e:java:report
+```
+
+Change the speed with `slowMo` (milliseconds per action) in `e2e-java/src/test/resources/config.properties`. The report is written to `e2e-java-report/` (git-ignored).
 
 ## Deploy to Railway
 The app runs as one Railway service: the server serves the API and the built client from the same domain. Railway builds the root `Dockerfile`; `railway.json` runs the migrations and the admin seed before each deploy and checks `/api/health`.

@@ -13,6 +13,8 @@
     "test:e2e:full": "playwright test --config playwright.full.config.ts",
     "test:e2e:full:ui": "playwright test --config playwright.full.config.ts --ui",
     "test:e2e:full:report": "playwright show-report e2e-full-report --port 9324",
+    "test:e2e:java": "bun e2e-java/run.ts",
+    "test:e2e:java:report": "bun e2e-java/run.ts --report-only",
     "allure:generate": "bun --bun allure generate allure-results --output allure-report --clean",
     "allure:open": "bun --bun allure open allure-report --host 127.0.0.1 --port 9325",
     "allure:clean": "rm -rf allure-results allure-report",

@@ -10,3 +10,5 @@ e2e-full-report/
 playwright-report/
 allure-results/
 allure-report/
+e2e-java/target/
+e2e-java-report/
