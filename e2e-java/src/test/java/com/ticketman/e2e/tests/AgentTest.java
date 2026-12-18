@@ -2,7 +2,6 @@ package com.ticketman.e2e.tests;
 
 import com.ticketman.e2e.support.Api;
 import com.ticketman.e2e.support.BaseTest;
-import com.ticketman.e2e.support.Config;
 import io.qameta.allure.Feature;
 import org.testng.annotations.Test;
 
@@ -16,7 +15,7 @@ public class AgentTest extends BaseTest {
   public void seeAssignedTicket() {
     Api.Ticket mine = api.createTicketForAgent("Assigned to the demo agent");
     Api.Ticket other = api.createTicket("Assigned to nobody");
-    login.signInAs(Config.AGENT);
+    login.signInAs(api.demoAgent());
     home.checkQueueHas(mine.subject());
 
     sidebar.open("My tickets");
@@ -28,7 +27,7 @@ public class AgentTest extends BaseTest {
   @Test(priority = 2, description = "Agent 2: open a ticket from the notification bell")
   public void openNotification() {
     Api.Ticket assigned = api.createTicketForAgent("New ticket for you");
-    login.signInAs(Config.AGENT);
+    login.signInAs(api.demoAgent());
     sidebar.checkUnreadNotifications();
     sidebar.openNotifications();
     sidebar.openNotification(assigned.subject());
@@ -42,7 +41,7 @@ public class AgentTest extends BaseTest {
   public void replyAndResolve() {
     String reply = "Hi Riya, please sign out and in again. That fixes the blank page.";
     Api.Ticket assigned = api.createTicketForAgent("Please help with my course");
-    login.signInAs(Config.AGENT);
+    login.signInAs(api.demoAgent());
     home.checkQueueHas(assigned.subject());
     sidebar.open("My tickets");
     tickets.openTicket(assigned.subject());
@@ -54,15 +53,16 @@ public class AgentTest extends BaseTest {
     ticket.choose("Status", "Resolved");
 
     sidebar.open("Dashboard");
-    home.checkShown(Config.AGENT.name());
+    home.checkShown(api.demoAgent().name());
     home.checkQueueDoesNotHave(assigned.subject());
   }
 
-  @Test(priority = 4, description = "Agent 4: the Users page is not available")
+  @Test(priority = 4, description = "Agent 4: an agent can't see the users")
   public void usersPageIsBlocked() {
-    login.signInAs(Config.AGENT);
+    login.signInAs(api.demoAgent());
     sidebar.checkNoLink("Users");
     steps.goTo("/users");
-    home.checkShown(Config.AGENT.name());
+    home.checkShown(api.demoAgent().name());
+    users.checkApiRefused();
   }
 }

@@ -8,6 +8,7 @@ import com.microsoft.playwright.APIRequestContext;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.RequestOptions;
+import com.ticketman.e2e.support.Config.Account;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ public final class Api {
   private final List<Integer> createdTickets = new ArrayList<>();
   private final List<String> createdAgents = new ArrayList<>();
   private String agentId;
+  private Account demoAgent;
 
   public Api(Playwright playwright) {
     request =
@@ -50,6 +52,10 @@ public final class Api {
         throw new IllegalStateException("The demo agent's email belongs to an admin.");
       }
       agentId = existing.get("id").getAsString();
+      // The account may have another name than E2E_AGENT_NAME: the pages show the real one.
+      demoAgent =
+          new Account(
+              existing.get("name").getAsString(), Config.AGENT.email(), Config.AGENT.password());
       return;
     }
     JsonObject body =
@@ -61,6 +67,12 @@ public final class Api {
                 "password", Config.AGENT.password(),
                 "role", "agent"));
     agentId = body.getAsJsonObject("user").get("id").getAsString();
+    demoAgent = Config.AGENT;
+  }
+
+  /** The agent the tests sign in as, with the name it has on the tested site. */
+  public Account demoAgent() {
+    return demoAgent;
   }
 
   /** Sends an email to the webhook, like a student would. The subject gets a unique ending. */
