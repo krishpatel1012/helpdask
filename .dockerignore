@@ -8,6 +8,8 @@ server/src/generated
 .claude
 .agents
 e2e
+e2e-java
+e2e-java-report
 playwright-report
 test-results
 *.log
