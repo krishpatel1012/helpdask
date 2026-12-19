@@ -61,9 +61,13 @@ const assignableUser = {
   role: { in: [Role.Admin, Role.Agent] },
 } satisfies Prisma.UserWhereInput;
 
-// One ticket with its email text. Throws TicketNotFoundError when no ticket has this id.
+// One ticket with its email text. Throws TicketNotFoundError when no ticket has this id or it
+// is deleted.
 export async function getTicket(id: number) {
-  const ticket = await prisma.ticket.findUnique({ where: { id }, select: ticketDetailSelect });
+  const ticket = await prisma.ticket.findUnique({
+    where: { id, deletedAt: null },
+    select: ticketDetailSelect,
+  });
   if (!ticket) throw new TicketNotFoundError();
   return ticket;
 }
@@ -111,7 +115,7 @@ export async function updateTicket(
     // the second one sees the assignee the first one set (and its notification).
     await tx.$queryRaw`SELECT 1 FROM ticket WHERE id = ${id} FOR UPDATE`;
     const ticket = await tx.ticket.findUnique({
-      where: { id },
+      where: { id, deletedAt: null },
       select: { resolvedAt: true, assignedToId: true },
     });
     if (!ticket) throw new TicketNotFoundError();
@@ -149,6 +153,22 @@ export async function updateTicket(
   });
 }
 
+// Soft-deletes a ticket: the row and its replies stay in the database, but it disappears from
+// the lists, the dashboard numbers and its own page. Its assignment notifications are removed,
+// so the bell doesn't point to it. Throws TicketNotFoundError (unknown or already deleted).
+export async function deleteTicket(id: number) {
+  await prisma.$transaction(async (tx) => {
+    // Takes the row lock, so a change running at the same time (updateTicket) finishes first or
+    // then finds the ticket deleted.
+    const deleted = await tx.ticket.updateMany({
+      where: { id, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
+    if (deleted.count === 0) throw new TicketNotFoundError();
+    await clearAssignmentNotifications(tx, id);
+  });
+}
+
 // Adds a reply written by `authorId` (the logged-in admin or agent) and returns the ticket
 // with its thread. The ticket's updatedAt moves. Saved only: nothing is emailed yet. Throws
 // TicketNotFoundError.
@@ -158,7 +178,12 @@ export async function addReply(
   { body }: CreateReplyInput,
 ) {
   return prisma.$transaction(async (tx) => {
-    const ticket = await tx.ticket.findUnique({ where: { id: ticketId }, select: { id: true } });
+    // Locked, so deleteTicket can't delete it between this check and the reply.
+    await tx.$queryRaw`SELECT 1 FROM ticket WHERE id = ${ticketId} FOR UPDATE`;
+    const ticket = await tx.ticket.findUnique({
+      where: { id: ticketId, deletedAt: null },
+      select: { id: true },
+    });
     if (!ticket) throw new TicketNotFoundError();
     await tx.reply.create({ data: { ticketId, authorId, body }, select: { id: true } });
     return tx.ticket.update({
@@ -209,6 +234,7 @@ export async function listTickets(
   userId: string,
 ) {
   const where: Prisma.TicketWhereInput = {
+    deletedAt: null,
     status: status ?? { notIn: hiddenStatuses },
     assignedToId: assignedTo === "me" ? userId : undefined,
     // Resolved by AI: the same rule as the dashboard's resolvedByAi count.

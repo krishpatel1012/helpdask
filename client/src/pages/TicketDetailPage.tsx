@@ -13,8 +13,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DeleteTicketDialog } from "../components/DeleteTicketDialog";
 import { ReplyForm, TicketReplies } from "../components/TicketReplies";
 import { TicketSummary } from "../components/TicketSummary";
+import { authClient } from "../lib/auth-client";
+import { Role } from "../lib/role";
 import {
   assigneesQuery,
   TICKET_CATEGORY_LABELS,
@@ -57,17 +60,21 @@ export function TicketDetailPage() {
 // The lists a ticket can be opened from: path plus search, e.g. "/my-tickets?page=2".
 const LIST_PATH = /^\/(my-)?tickets(\?|$)/;
 
-// Back to the list (Tickets or My tickets), with the filters, sort and page it had when the
+// The list to go back to (Tickets or My tickets), with the filters, sort and page it had when the
 // subject was clicked. Anything else in the state goes back to /tickets.
-function BackLink() {
+function useListPath() {
   const { state } = useLocation();
   const from =
     state && typeof state === "object" && "from" in state && typeof state.from === "string"
       ? state.from
       : "";
+  return LIST_PATH.test(from) ? from : "/tickets";
+}
+
+function BackLink() {
   return (
     <Link
-      to={LIST_PATH.test(from) ? from : "/tickets"}
+      to={useListPath()}
       className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2" })}
     >
       <ArrowLeft aria-hidden />
@@ -79,6 +86,8 @@ function BackLink() {
 // Two columns on wide screens: the ticket and its email on the left, the fields an agent
 // changes (status, category, assignee) on the right. They stack on narrow screens.
 function TicketView({ ticket }: { ticket: TicketDetail }) {
+  const { data: session } = authClient.useSession();
+  const listPath = useListPath();
   return (
     <article
       aria-labelledby="ticket-subject"
@@ -170,6 +179,10 @@ function TicketView({ ticket }: { ticket: TicketDetail }) {
             </dl>
           </CardContent>
         </Card>
+        {/* Admins only; the API refuses agents too. */}
+        {session?.user.role === Role.Admin && (
+          <DeleteTicketDialog ticket={ticket} listPath={listPath} />
+        )}
       </section>
     </article>
   );

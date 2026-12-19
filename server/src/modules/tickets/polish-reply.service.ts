@@ -46,7 +46,7 @@ export async function polishReply(
   { body }: PolishReplyInput,
 ) {
   const ticket = await prisma.ticket.findUnique({
-    where: { id: ticketId },
+    where: { id: ticketId, deletedAt: null },
     select: { subject: true, body: true, studentName: true },
   });
   if (!ticket) throw new TicketNotFoundError();

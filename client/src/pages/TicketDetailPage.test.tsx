@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
+import { Role } from "../lib/role";
 import {
   type Assignee,
   TicketCategory,
@@ -12,6 +13,16 @@ import {
 } from "../lib/tickets";
 import { renderWithQueryClient } from "../test/render";
 import { TicketDetailPage } from "./TicketDetailPage";
+
+// Who is logged in.
+const session = vi.hoisted(() => ({ role: "agent" }));
+vi.mock("../lib/auth-client", () => ({
+  authClient: { useSession: () => ({ data: { user: { role: session.role } }, isPending: false }) },
+}));
+
+beforeEach(() => {
+  session.role = Role.Agent;
+});
 
 const ticket: TicketDetail = {
   id: 7,
@@ -93,6 +104,18 @@ function mockSave(start: TicketDetail, toTicket: (body: Record<string, unknown>)
 }
 
 describe("TicketDetailPage", () => {
+  it("offers Delete ticket to admins only", async () => {
+    mockGet(ticket);
+    const { unmount } = renderDetailPage();
+    await screen.findByRole("heading", { level: 1, name: ticket.subject });
+    expect(screen.queryByRole("button", { name: "Delete ticket" })).not.toBeInTheDocument();
+    unmount();
+
+    session.role = Role.Admin;
+    renderDetailPage();
+    expect(await screen.findByRole("button", { name: "Delete ticket" })).toBeInTheDocument();
+  });
+
   it("requests the ticket from GET /api/tickets/:id", async () => {
     const get = mockGet(ticket);
     renderDetailPage();

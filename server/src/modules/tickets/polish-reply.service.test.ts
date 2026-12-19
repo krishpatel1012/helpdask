@@ -96,7 +96,7 @@ describe("polishReply", () => {
     await polishReply(42, "Asha Agent", draft);
 
     expect(findUnique).toHaveBeenCalledWith({
-      where: { id: 42 },
+      where: { id: 42, deletedAt: null },
       select: { subject: true, body: true, studentName: true },
     });
   });

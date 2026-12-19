@@ -50,6 +50,13 @@ test.describe("GET /api/dashboard", () => {
     expect(after.averageResolutionSeconds).toEqual(expect.any(Number));
     // Resolved by an agent, not the AI agent (auto-resolve is off in e2e runs).
     expect(after.resolvedByAi).toBe(before.resolvedByAi);
+
+    // Deleting it takes it out of every number.
+    expect((await adminApi.delete(`/api/tickets/${created.id}`)).status()).toBe(204);
+    const deleted = await stats();
+    expect(deleted.totalTickets).toBe(before.totalTickets);
+    expect(deleted.averageResolutionSeconds).toBe(before.averageResolutionSeconds);
+    expect(deleted.ticketsPerDay).toEqual(before.ticketsPerDay);
   });
 
   test("counts days in the time zone it is given, and rejects an unknown one", async ({

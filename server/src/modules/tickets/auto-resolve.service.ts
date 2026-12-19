@@ -139,7 +139,11 @@ export async function autoResolveTicket(ticketId: number) {
   // Processing too: when the server stopped in the middle of a job, pg-boss runs it again once it
   // expires, and the ticket is still Processing. Otherwise it would stay hidden from the list.
   const claimed = await prisma.ticket.updateMany({
-    where: { id: ticketId, status: { in: [TicketStatus.New, TicketStatus.Processing] } },
+    where: {
+      id: ticketId,
+      deletedAt: null,
+      status: { in: [TicketStatus.New, TicketStatus.Processing] },
+    },
     data: { status: TicketStatus.Processing },
   });
   if (claimed.count === 0) return;
@@ -148,14 +152,14 @@ export async function autoResolveTicket(ticketId: number) {
     // Fails when the AI agent user is missing (run db:seed); the catch then escalates.
     await prisma.$transaction(async (tx) => {
       const taken = await tx.ticket.updateMany({
-        where: { id: ticketId, status: TicketStatus.Processing },
+        where: { id: ticketId, deletedAt: null, status: TicketStatus.Processing },
         data: { assignedToId: AI_AGENT_ID },
       });
       // The AI has it now: an agent's "assigned you" notification for it is out of date.
       if (taken.count > 0) await clearAssignmentNotifications(tx, ticketId);
     });
     const ticket = await prisma.ticket.findUnique({
-      where: { id: ticketId },
+      where: { id: ticketId, deletedAt: null },
       select: { subject: true, body: true, studentName: true, category: true },
     });
     if (!ticket) return;
@@ -180,10 +184,10 @@ export async function autoResolveTicket(ticketId: number) {
 
     await prisma.$transaction(async (tx) => {
       const resolved = await tx.ticket.updateMany({
-        where: { id: ticketId, status: TicketStatus.Processing },
+        where: { id: ticketId, deletedAt: null, status: TicketStatus.Processing },
         data: { status: TicketStatus.Resolved, resolvedAt: new Date() },
       });
-      // An agent changed the status meanwhile: leave the ticket to them, without the reply.
+      // An agent changed the status, or an admin deleted it, meanwhile: leave the ticket to them, without the reply.
       if (resolved.count === 0) {
         await unassignAiAgent(tx, ticketId);
         return;
@@ -213,6 +217,7 @@ export const STUCK_AFTER_MS = 45 * 60_000;
 export async function reopenStuckTickets() {
   const stuck = await prisma.ticket.findMany({
     where: {
+      deletedAt: null,
       status: TicketStatus.Processing,
       updatedAt: { lt: new Date(Date.now() - STUCK_AFTER_MS) },
     },

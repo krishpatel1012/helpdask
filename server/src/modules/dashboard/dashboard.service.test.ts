@@ -56,10 +56,10 @@ describe("getDashboardStats", () => {
       ticketsPerDay: perDay,
     });
     expect(count.mock.calls).toEqual([
-      [],
-      [{ where: { status: "Open" } }],
-      [{ where: { status: { in: ["Resolved", "Closed"] }, assignedToId: "ai-agent" } }],
-      [{ where: { status: "Open", assignedToId: "user-1" } }],
+      [{ where: { deletedAt: null } }],
+      [{ where: { deletedAt: null, status: "Open" } }],
+      [{ where: { deletedAt: null, status: { in: ["Resolved", "Closed"] }, assignedToId: "ai-agent" } }],
+      [{ where: { deletedAt: null, status: "Open", assignedToId: "user-1" } }],
     ]);
   });
 
@@ -76,6 +76,17 @@ describe("getDashboardStats", () => {
     expect(sql).not.toContain("Asia/Kolkata");
     expect(values).toContain("Asia/Kolkata");
     expect(values).toContain(29);
+  });
+
+  test("leaves deleted tickets out of the average and the tickets per day", async () => {
+    counts(1, 1, 0);
+    raw(null);
+
+    await getDashboardStats({ timeZone: "UTC" }, "user-1");
+
+    expect(rawCall(0).sql).toContain('"deletedAt" IS NULL');
+    // In the join, not a WHERE: days without tickets must keep their row.
+    expect(rawCall(1).sql).toMatch(/LEFT JOIN[\s\S]*AND t\."deletedAt" IS NULL\s+GROUP BY/);
   });
 
   test("reports 0 % and no average when there are no tickets", async () => {
