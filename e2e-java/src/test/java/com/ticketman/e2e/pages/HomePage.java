@@ -5,8 +5,10 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.ticketman.e2e.support.Config.Account;
 import com.ticketman.e2e.support.Steps;
 import java.util.regex.Pattern;
+import org.testng.Assert;
 
 public final class HomePage {
   private final Steps steps;
@@ -91,6 +93,72 @@ public final class HomePage {
           assertThat(queue().getByRole(AriaRole.STATUS)).hasCount(0);
           assertThat(queue()).not().containsText(subject);
         });
+  }
+
+  /** The person's row in Team workload (admins only). */
+  public void checkWorkload(Account person, int open, int resolvedThisWeek) {
+    Locator cells = workloadRow(person).getByRole(AriaRole.CELL);
+    steps.check(
+        person.name() + " has " + open + " open and " + resolvedThisWeek + " resolved this week",
+        workloadRow(person),
+        () -> {
+          assertThat(cells.nth(1)).hasText("%,d".formatted(open));
+          assertThat(cells.nth(2)).hasText("%,d".formatted(resolvedThisWeek));
+        });
+  }
+
+  public void checkResolvedThisWeek(Account person, int expected) {
+    Locator cell = workloadRow(person).getByRole(AriaRole.CELL).nth(2);
+    steps.check(
+        person.name() + " resolved " + expected + " this week",
+        workloadRow(person),
+        () -> assertThat(cell).hasText("%,d".formatted(expected)));
+  }
+
+  public int readResolvedThisWeek(Account person) {
+    Locator cell = workloadRow(person).getByRole(AriaRole.CELL).nth(2);
+    return steps.read(
+        "what " + person.name() + " resolved this week",
+        workloadRow(person),
+        () -> Integer.parseInt(cell.innerText().replaceAll("\\D", "")));
+  }
+
+  /** Opens the ticket list with this person's tickets. */
+  public void openTicketsOf(Account person) {
+    steps.click(
+        person.name() + " in Team workload",
+        workloadRow(person)
+            .getByRole(
+                AriaRole.LINK,
+                new Locator.GetByRoleOptions().setName(person.name()).setExact(true)));
+  }
+
+  public void checkNoWorkload() {
+    steps.check(
+        "there is no Team workload",
+        () -> {
+          // Not while the page is still loading.
+          assertThat(teamNumber("Total tickets")).isVisible();
+          assertThat(workload()).hasCount(0);
+        });
+  }
+
+  public void checkWorkloadApiRefused() {
+    steps.check(
+        "the team workload API refuses this user (403)",
+        () ->
+            Assert.assertEquals(page.request().get("/api/dashboard/workload").status(), 403));
+  }
+
+  private Locator workload() {
+    return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Team workload"));
+  }
+
+  private Locator workloadRow(Account person) {
+    Locator name =
+        page.getByRole(
+            AriaRole.LINK, new Page.GetByRoleOptions().setName(person.name()).setExact(true));
+    return workload().getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHas(name));
   }
 
   private Locator teamNumber(String name) {
