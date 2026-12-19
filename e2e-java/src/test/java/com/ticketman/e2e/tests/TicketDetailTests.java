@@ -1,5 +1,6 @@
 package com.ticketman.e2e.tests;
 
+import com.ticketman.e2e.pages.TicketPage;
 import com.ticketman.e2e.support.Api;
 import com.ticketman.e2e.support.BaseTest;
 import com.ticketman.e2e.support.Config.Account;
@@ -131,5 +132,128 @@ public class TicketDetailTests extends BaseTest {
     signInAs(role);
     ticket.openUnknown();
     ticket.checkNotFound();
+  }
+
+  @Test(
+      priority = 7,
+      description = "TC_DET_07 An agent can't reassign a finished ticket")
+  @Owner("agent")
+  @Feature("Ticket detail")
+  @Story("Assigning a finished ticket")
+  @Severity(SeverityLevel.CRITICAL)
+  @Description("Assigned to is locked on a Resolved and on a Closed ticket, with a hint, also after a reload.")
+  public void agentCannotReassignFinishedTicket() {
+    Account me = newAccount(role);
+    Api.Ticket mine = api.createTicket("Finished and mine");
+    api.assign(mine, me);
+    api.setStatus(mine, "Resolved");
+    login.signInAs(me);
+    ticket.open(mine);
+    ticket.checkLocked("Assigned to", me.name());
+    ticket.checkHint(TicketPage.REOPEN_HINT);
+    ticket.choose("Status", "Closed");
+    ticket.checkLocked("Assigned to", me.name());
+    steps.reload();
+    ticket.checkValue("Status", "Closed");
+    ticket.checkLocked("Assigned to", me.name());
+    ticket.checkHint(TicketPage.REOPEN_HINT);
+  }
+
+  @Test(
+      priority = 8,
+      description = "TC_DET_08 An agent reopens a Closed ticket and hands it to another agent")
+  @Owner("agent")
+  @Feature("Ticket detail")
+  @Story("Assigning a finished ticket")
+  @Severity(SeverityLevel.CRITICAL)
+  @Description("Reopening unlocks Assigned to; the ticket then leaves the first agent's My tickets.")
+  public void agentReopensAndHandsOver() {
+    Account me = newAccount(role);
+    Account colleague = api.createAgent();
+    Api.Ticket handedOver = api.createTicket("Hand me over");
+    Api.Ticket stays = api.createTicket("Stays with me");
+    api.assign(handedOver, me);
+    api.assign(stays, me);
+    api.setStatus(handedOver, "Closed");
+    login.signInAs(me);
+    ticket.open(handedOver);
+    ticket.checkLocked("Assigned to", me.name());
+    ticket.choose("Status", "Open");
+    ticket.checkNoHint(TicketPage.REOPEN_HINT);
+    ticket.choose("Assigned to", colleague.name());
+    steps.reload();
+    ticket.checkValue("Status", "Open");
+    ticket.checkValue("Assigned to", colleague.name());
+    sidebar.open("My tickets");
+    tickets.checkShown("My tickets");
+    tickets.checkListed(stays.subject(), "Open");
+    tickets.checkNotListed(handedOver.subject());
+  }
+
+  @Test(
+      priority = 9,
+      description = "TC_DET_09 An agent takes a Closed ticket nobody has, after reopening it")
+  @Owner("agent")
+  @Feature("Ticket detail")
+  @Story("Assigning a finished ticket")
+  @Severity(SeverityLevel.NORMAL)
+  @Description("An unassigned finished ticket is locked too; once it is Open the agent can take it.")
+  public void agentTakesReopenedTicket() {
+    Api.Ticket nobodys = api.createTicket("Nobody has me");
+    api.setStatus(nobodys, "Closed");
+    Account me = signInAs(role);
+    ticket.open(nobodys);
+    ticket.checkLocked("Assigned to", "Unassigned");
+    ticket.choose("Status", "Open");
+    ticket.choose("Assigned to", me.name());
+    sidebar.open("My tickets");
+    tickets.checkShown("My tickets");
+    tickets.checkListed(nobodys.subject(), "Open");
+  }
+
+  @Test(
+      priority = 10,
+      description = "TC_DET_10 A ticket closed meanwhile can't be reassigned from an old page")
+  @Owner("agent")
+  @Feature("Ticket detail")
+  @Story("Assigning a finished ticket")
+  @Severity(SeverityLevel.NORMAL)
+  @Description(
+      "The page still shows the ticket as Open: the server refuses, and the page then catches up.")
+  public void ticketClosedMeanwhile() {
+    Api.Ticket created = api.createTicket("Closed behind your back");
+    Account me = signInAs(role);
+    ticket.open(created);
+    ticket.checkValue("Assigned to", "Unassigned");
+    // Not in a second window: coming back to this one could refresh the page too early.
+    api.setStatus(created, "Closed");
+    ticket.pick("Assigned to", me.name());
+    ticket.checkAlert(TicketPage.REASSIGN_REFUSED);
+    ticket.checkValue("Status", "Closed");
+    ticket.checkLocked("Assigned to", "Unassigned");
+  }
+
+  @Test(
+      priority = 11,
+      description = "TC_DET_11 An admin assigning a Closed ticket reopens it")
+  @Owner("admin")
+  @Feature("Ticket detail")
+  @Story("Assigning a finished ticket")
+  @Severity(SeverityLevel.CRITICAL)
+  @Description("The status becomes Open by itself and stays so after a reload. Unassigned can't be picked.")
+  public void adminAssigningReopens() {
+    Account agent = api.createAgent();
+    Api.Ticket closed = api.createTicket("Reopen me by assigning");
+    api.setStatus(closed, "Closed");
+    signInAs(role);
+    ticket.open(closed);
+    ticket.checkValue("Status", "Closed");
+    ticket.checkOptionDisabled("Assigned to", "Unassigned");
+    steps.reload();
+    ticket.choose("Assigned to", agent.name());
+    ticket.checkValue("Status", "Open");
+    steps.reload();
+    ticket.checkValue("Status", "Open");
+    ticket.checkValue("Assigned to", agent.name());
   }
 }

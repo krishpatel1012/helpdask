@@ -117,6 +117,7 @@ describe("DeletedTicketsPage", () => {
 
     expect(await screen.findByText("Subject 100")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Subject 80")).not.toBeInTheDocument());
-    expect(screen.queryByText(/^Page/)).not.toBeInTheDocument();
+    // Page 1 comes from the cache first, with the old total, until it is refreshed.
+    await waitFor(() => expect(screen.queryByText(/^Page/)).not.toBeInTheDocument());
   });
 });

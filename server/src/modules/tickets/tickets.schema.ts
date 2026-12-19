@@ -17,6 +17,14 @@ export const ticketSortFields = [
 // Keep in sync with EDITABLE_STATUSES in client/src/lib/tickets.ts.
 export const editableStatuses = [TicketStatus.Open, TicketStatus.Resolved, TicketStatus.Closed] as const;
 
+// While a ticket has one of these statuses agents can't change its assignee, and an admin who
+// assigns it to someone reopens it (see updateTicket).
+// Keep in sync with ASSIGNMENT_LOCKED_STATUSES in client/src/lib/tickets.ts.
+export const assignmentLockedStatuses: readonly TicketStatus[] = [
+  TicketStatus.Resolved,
+  TicketStatus.Closed,
+];
+
 // PostgreSQL can't store or compare text with a NUL character (%00 in a URL): refuse it here.
 const hasNoNul = (value: string) => !value.includes("\0");
 

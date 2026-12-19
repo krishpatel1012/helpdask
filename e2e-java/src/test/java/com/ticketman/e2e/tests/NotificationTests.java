@@ -115,4 +115,35 @@ public class NotificationTests extends BaseTest {
     agent.sidebar.openNotifications();
     agent.sidebar.checkNoNotifications();
   }
+
+  @Test(
+      priority = 5,
+      description = "TC_NTF_06 Reopening a ticket by assigning it notifies the agent")
+  @Owner("admin")
+  @Feature("Notification bell")
+  @Story("Ticket reopened")
+  @Severity(SeverityLevel.CRITICAL)
+  @Description(
+      "Two windows: the admin assigns a Closed ticket, the agent's bell and My tickets show it.")
+  public void reopeningByAssignmentNotifiesTheAgent() {
+    Account agentAccount = api.createAgent();
+    Api.Ticket closed = api.createTicket("Back to work");
+    api.setStatus(closed, "Closed");
+    Window agent = openWindow(Role.AGENT);
+    agent.login.signInAs(agentAccount);
+    agent.sidebar.checkUnreadNotifications(0);
+
+    steps.focus();
+    login.signInAs(Config.ADMIN);
+    ticket.open(closed);
+    ticket.choose("Assigned to", agentAccount.name());
+    ticket.checkValue("Status", "Open");
+
+    agent.steps.focus();
+    agent.steps.reload();
+    agent.sidebar.checkUnreadNotifications(1);
+    agent.sidebar.open("My tickets");
+    agent.tickets.checkShown("My tickets");
+    agent.tickets.checkListed(closed.subject(), "Open");
+  }
 }

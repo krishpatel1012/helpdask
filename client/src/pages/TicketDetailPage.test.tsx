@@ -50,14 +50,14 @@ function renderDetailPage(route = "/tickets/7") {
   );
 }
 
-function httpError(status: number) {
+function httpError(status: number, data: object = {}) {
   const config = { headers: new AxiosHeaders() };
   return new AxiosError("Request failed", String(status), config, null, {
     status,
     statusText: "",
     headers: {},
     config,
-    data: {},
+    data,
   });
 }
 
@@ -380,6 +380,84 @@ describe("TicketDetailPage", () => {
         await screen.findByText("Could not assign the ticket. Please try again."),
       ).toBeInTheDocument();
       expect(assigneeSelect()).toHaveTextContent("Ben Agent");
+    });
+
+    const HINT = "Reopen to reassign.";
+
+    it.each([TicketStatus.Resolved, TicketStatus.Closed])(
+      "is disabled for agents with a hint on a %s ticket, and still names the assignee",
+      async (status) => {
+        mockGet({ ...ticket, status, assignedTo: ben });
+        renderDetailPage();
+
+        expect(await screen.findByText(HINT)).toBeInTheDocument();
+        // Also once the agents are loaded, which is what else disables it.
+        await waitFor(() => expect(api.get).toHaveBeenCalledWith("/tickets/assignees", expect.anything()));
+        expect(assigneeSelect()).toHaveAttribute("data-disabled");
+        expect(assigneeSelect()).toHaveTextContent("Ben Agent");
+        expect(assigneeSelect()).toHaveAccessibleDescription(HINT);
+      },
+    );
+
+    it("lets an admin assign a Closed ticket to someone, which reopens it, but not unassign it", async () => {
+      session.role = Role.Admin;
+      const patch = mockSave(
+        { ...ticket, status: TicketStatus.Closed, assignedTo: ben },
+        () => ({ ...ticket, status: TicketStatus.Open, assignedTo: asha }),
+      );
+      renderDetailPage();
+      const hint = await screen.findByText("Assigning it to someone else reopens the ticket.");
+      await waitFor(() => expect(assigneeSelect()).not.toHaveAttribute("data-disabled"));
+
+      fireEvent.click(assigneeSelect());
+      expect(await screen.findByRole("option", { name: "Unassigned" })).toHaveAttribute(
+        "data-disabled",
+      );
+      const option = screen.getByRole("option", { name: "Asha Agent" });
+      fireEvent.pointerDown(option, { pointerType: "mouse" });
+      fireEvent.click(option);
+
+      await waitFor(() => expect(selectFor("Status")).toHaveTextContent("Open"));
+      expect(patch).toHaveBeenCalledWith("/tickets/7", { assignedToId: "user-asha" });
+      expect(assigneeSelect()).toHaveTextContent("Asha Agent");
+      expect(hint).not.toBeInTheDocument();
+    });
+
+    it("is enabled without the hint on an Open ticket", async () => {
+      mockGet({ ...ticket, assignedTo: ben });
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      await waitFor(() => expect(assigneeSelect()).not.toHaveAttribute("data-disabled"));
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    });
+
+    it("when someone closed the ticket meanwhile: shows the server's message and locks, until it is reopened", async () => {
+      const refusal = "A resolved or closed ticket can't be reassigned. Reopen it first.";
+      let current: TicketDetail = { ...ticket, assignedTo: ben };
+      mockGet(() => current);
+      const patch = vi.spyOn(api, "patch").mockImplementation(async () => {
+        current = { ...current, status: TicketStatus.Closed };
+        throw httpError(400, { error: "Invalid input", fields: { assignedToId: refusal } });
+      });
+      renderDetailPage();
+      await screen.findByRole("heading", { level: 1, name: ticket.subject });
+
+      await choose("Assigned to", "Asha Agent");
+
+      expect(await screen.findByText(refusal)).toBeInTheDocument();
+      expect(selectFor("Status")).toHaveTextContent("Closed");
+      expect(assigneeSelect()).toHaveAttribute("data-disabled");
+      expect(assigneeSelect()).toHaveTextContent("Ben Agent");
+
+      patch.mockImplementation(async () => {
+        current = { ...current, status: TicketStatus.Open };
+        return { data: { ticket: current } } as AxiosResponse;
+      });
+      await choose("Status", "Open");
+
+      await waitFor(() => expect(assigneeSelect()).not.toHaveAttribute("data-disabled"));
+      expect(screen.queryByText(refusal)).not.toBeInTheDocument();
     });
 
     it("shows an error when the agents cannot be loaded", async () => {

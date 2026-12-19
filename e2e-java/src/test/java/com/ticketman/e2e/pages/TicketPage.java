@@ -15,6 +15,13 @@ public final class TicketPage {
   /** What Summarize shows when the AI can't answer. */
   public static final String AI_BUSY = "The AI is busy right now. Try again in a minute.";
 
+  /** The hint under Assigned to on a Resolved or Closed ticket, for an agent. */
+  public static final String REOPEN_HINT = "Reopen to reassign.";
+
+  /** What the server answers when the ticket was finished while this page was open. */
+  public static final String REASSIGN_REFUSED =
+      "A resolved or closed ticket can't be reassigned. Reopen it first.";
+
   private final Steps steps;
   private final Page page;
 
@@ -60,9 +67,14 @@ public final class TicketPage {
    * @param field Status, Category or Assigned to
    */
   public void choose(String field, String option) {
+    pick(field, option);
+    checkValue(field, option);
+  }
+
+  /** Like choose, without checking the result: for a change that the server refuses. */
+  public void pick(String field, String option) {
     steps.click("the " + field + " list", select(field));
     steps.click(option, option(option));
-    checkValue(field, option);
   }
 
   public void checkValue(String field, String value) {
@@ -74,6 +86,35 @@ public final class TicketPage {
           // Disabled while it is being saved.
           assertThat(select(field)).isEnabled();
         });
+  }
+
+  /** Shows `value`, but can't be changed. */
+  public void checkLocked(String field, String value) {
+    steps.check(
+        field + " is " + value + " and can't be changed",
+        select(field),
+        () -> {
+          assertThat(select(field)).containsText(value);
+          assertThat(select(field)).isDisabled();
+        });
+  }
+
+  public void checkHint(String text) {
+    Locator hint = hint(text);
+    steps.check("the hint says: " + text, hint, () -> assertThat(hint).isVisible());
+  }
+
+  public void checkNoHint(String text) {
+    steps.check("the hint is gone: " + text, () -> assertThat(hint(text)).hasCount(0));
+  }
+
+  /** Opens the list (a reload closes it again), and checks that `option` can't be picked. */
+  public void checkOptionDisabled(String field, String option) {
+    steps.click("the " + field + " list", select(field));
+    steps.check(
+        option + " can't be picked",
+        option(option),
+        () -> assertThat(option(option)).isDisabled());
   }
 
   /** Opens the list, and checks that it offers `present` but not `absent`. */
@@ -192,6 +233,10 @@ public final class TicketPage {
 
   private Locator select(String field) {
     return page.getByRole(AriaRole.COMBOBOX, new Page.GetByRoleOptions().setName(field));
+  }
+
+  private Locator hint(String text) {
+    return page.getByText(text, new Page.GetByTextOptions().setExact(true));
   }
 
   private Locator option(String name) {
