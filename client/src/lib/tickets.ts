@@ -250,11 +250,39 @@ export async function updateTicket(id: string, values: UpdateTicketValues): Prom
 // DELETE /api/tickets/:id: soft-deletes the ticket (admins only), so it leaves the lists and the
 // dashboard numbers. One that is already gone (404) counts as deleted.
 export async function deleteTicket(id: string) {
+  await ignoreNotFound(api.delete(`/tickets/${encodeURIComponent(id)}`));
+}
+
+// Waits for `request`; a 404 counts as success (someone else already did it).
+async function ignoreNotFound(request: Promise<unknown>) {
   try {
-    await api.delete(`/tickets/${encodeURIComponent(id)}`);
+    await request;
   } catch (error) {
     if (!isAxiosError(error) || error.response?.status !== 404) throw error;
   }
+}
+
+// One row of GET /api/tickets/deleted (admins only).
+export type DeletedTicket = Ticket & { deletedAt: string };
+export type DeletedTicketPage = { tickets: DeletedTicket[]; total: number };
+
+// Use with useQuery. One page of the deleted tickets, the last deleted first. Under ["tickets"],
+// so deleting or restoring a ticket refreshes it.
+export const deletedTicketsQuery = (page: number) =>
+  queryOptions({
+    queryKey: ["tickets", "deleted", page],
+    queryFn: async ({ signal }) => {
+      const params = { page, pageSize: DEFAULT_PAGE_SIZE };
+      const { data } = await api.get<DeletedTicketPage>("/tickets/deleted", { params, signal });
+      return data;
+    },
+    placeholderData: keepPreviousData,
+  });
+
+// POST /api/tickets/:id/restore: undoes a delete (admins only). One that is already restored
+// (404) counts as done. Invalidate ["tickets"] afterwards.
+export async function restoreTicket(id: number) {
+  await ignoreNotFound(api.post(`/tickets/${id}/restore`));
 }
 
 // Keep in sync with createReplySchema in server/src/modules/tickets/tickets.schema.ts.

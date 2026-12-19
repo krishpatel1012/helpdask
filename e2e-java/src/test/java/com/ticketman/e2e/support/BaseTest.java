@@ -4,6 +4,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
+import com.ticketman.e2e.pages.DeletedTicketsPage;
 import com.ticketman.e2e.pages.HomePage;
 import com.ticketman.e2e.pages.LoginPage;
 import com.ticketman.e2e.pages.Sidebar;
@@ -48,6 +49,7 @@ public abstract class BaseTest implements IHookable {
   protected UsersPage users;
   protected TicketsPage tickets;
   protected TicketPage ticket;
+  protected DeletedTicketsPage deletedTickets;
 
   @BeforeSuite
   public void startAll() throws Exception {
@@ -109,6 +111,7 @@ public abstract class BaseTest implements IHookable {
     users = window.users;
     tickets = window.tickets;
     ticket = window.ticket;
+    deletedTickets = window.deletedTickets;
     try {
       callBack.runTestMethod(result);
     } finally {

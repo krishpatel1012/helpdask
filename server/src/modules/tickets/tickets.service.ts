@@ -4,7 +4,12 @@ import type { Prisma } from "../../generated/prisma/client";
 import { Role } from "../../lib/permissions";
 import { NotificationType, TicketStatus } from "../../generated/prisma/enums";
 import { clearAssignmentNotifications } from "../notifications/notifications.service";
-import type { CreateReplyInput, ListTicketsQuery, UpdateTicketInput } from "./tickets.schema";
+import type {
+  CreateReplyInput,
+  ListDeletedTicketsQuery,
+  ListTicketsQuery,
+  UpdateTicketInput,
+} from "./tickets.schema";
 
 // The only ticket fields sent to clients (ticket list and inbound email webhook).
 export const ticketSelect = {
@@ -52,6 +57,9 @@ export class AssigneeNotFoundError extends Error {
     super("Unknown agent.");
   }
 }
+
+// Tickets auto-resolve is still working on: not shown in the list until they are Resolved or Open.
+const hiddenStatuses: TicketStatus[] = [TicketStatus.New, TicketStatus.Processing];
 
 // Users a ticket can be assigned to: admins and agents that are not deleted. Not the AI agent:
 // only auto-resolve assigns tickets to it.
@@ -169,6 +177,47 @@ export async function deleteTicket(id: number) {
   });
 }
 
+// One page of the deleted tickets, the last deleted first, and how many there are in total.
+export async function listDeletedTickets({ page, pageSize }: ListDeletedTicketsQuery) {
+  const where = { deletedAt: { not: null } } satisfies Prisma.TicketWhereInput;
+  const [tickets, total] = await prisma.$transaction([
+    prisma.ticket.findMany({
+      select: { ...ticketSelect, deletedAt: true },
+      where,
+      orderBy: [{ deletedAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.ticket.count({ where }),
+  ]);
+  return { tickets, total };
+}
+
+// Undoes deleteTicket: the ticket is back as it was, with its status, assignee and replies.
+// One deleted while auto-resolve had it (New / Processing) comes back Open, without the AI
+// agent: its job skipped it, so it would stay hidden. Throws TicketNotFoundError (unknown or
+// not deleted).
+export async function restoreTicket(id: number) {
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM ticket WHERE id = ${id} FOR UPDATE`;
+    const ticket = await tx.ticket.findUnique({
+      where: { id, deletedAt: { not: null } },
+      select: { status: true, assignedToId: true },
+    });
+    if (!ticket) throw new TicketNotFoundError();
+    const unfinished = hiddenStatuses.includes(ticket.status);
+    await tx.ticket.update({
+      where: { id },
+      data: {
+        deletedAt: null,
+        status: unfinished ? TicketStatus.Open : undefined,
+        assignedToId: unfinished && ticket.assignedToId === AI_AGENT_ID ? null : undefined,
+      },
+      select: { id: true },
+    });
+  });
+}
+
 // Adds a reply written by `authorId` (the logged-in admin or agent) and returns the ticket
 // with its thread. The ticket's updatedAt moves. Saved only: nothing is emailed yet. Throws
 // TicketNotFoundError.
@@ -209,9 +258,6 @@ function sortKey(
     ? { category: { sort: sortOrder, nulls: "last" } }
     : { [sortBy]: sortOrder };
 }
-
-// Tickets auto-resolve is still working on: not shown in the list until they are Resolved or Open.
-const hiddenStatuses = [TicketStatus.New, TicketStatus.Processing];
 
 // One page of the tickets matching every given filter, in the requested order, and how many
 // match in total. Text filters are

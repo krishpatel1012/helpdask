@@ -5,6 +5,7 @@ import { requireAdmin } from "../../middleware/require-admin";
 import { requireAuth } from "../../middleware/require-auth";
 import {
   createReplySchema,
+  listDeletedTicketsQuerySchema,
   listTicketsQuerySchema,
   polishReplySchema,
   ticketIdParamsSchema,
@@ -16,14 +17,17 @@ import {
   deleteTicket,
   getTicket,
   listAssignees,
+  listDeletedTickets,
   listTickets,
+  restoreTicket,
   TicketNotFoundError,
   updateTicket,
 } from "./tickets.service";
 import { polishReply } from "./polish-reply.service";
 import { summarizeTicket } from "./summary.service";
 
-// Mounted at /api/tickets. Admins and agents both handle tickets; only admins delete them.
+// Mounted at /api/tickets. Admins and agents both handle tickets; only admins delete and
+// restore them.
 export const ticketsRouter = Router();
 
 ticketsRouter.use(requireAuth);
@@ -45,6 +49,18 @@ ticketsRouter.get("/", async (req, res) => {
 // Before /:id, which would otherwise take "assignees" as a ticket id.
 ticketsRouter.get("/assignees", async (_req, res) => {
   res.json({ assignees: await listAssignees() });
+});
+
+// GET /api/tickets/deleted?page=&pageSize=: the deleted tickets, the last deleted first. Admins
+// only. Before /:id, like assignees.
+ticketsRouter.get("/deleted", requireAdmin, async (req, res) => {
+  const parsed = listDeletedTicketsQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json(invalidInput(parsed.error));
+    return;
+  }
+
+  res.json(await listDeletedTickets(parsed.data));
 });
 
 // GET /api/tickets/:id: one ticket with its email text.
@@ -103,6 +119,26 @@ ticketsRouter.delete("/:id", requireAdmin, async (req, res) => {
 
   try {
     await deleteTicket(params.data.id);
+    res.status(204).end();
+  } catch (error) {
+    if (error instanceof TicketNotFoundError) {
+      res.status(404).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
+});
+
+// POST /api/tickets/:id/restore: undoes a delete. Admins only.
+ticketsRouter.post("/:id/restore", requireAdmin, async (req, res) => {
+  const params = ticketIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    res.status(404).json({ error: "Ticket not found." });
+    return;
+  }
+
+  try {
+    await restoreTicket(params.data.id);
     res.status(204).end();
   } catch (error) {
     if (error instanceof TicketNotFoundError) {

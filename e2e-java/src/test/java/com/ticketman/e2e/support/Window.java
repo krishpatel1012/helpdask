@@ -4,6 +4,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
+import com.ticketman.e2e.pages.DeletedTicketsPage;
 import com.ticketman.e2e.pages.HomePage;
 import com.ticketman.e2e.pages.LoginPage;
 import com.ticketman.e2e.pages.Sidebar;
@@ -33,6 +34,7 @@ public final class Window {
   public final UsersPage users;
   public final TicketsPage tickets;
   public final TicketPage ticket;
+  public final DeletedTicketsPage deletedTickets;
 
   Window(Browser browser, Role role) {
     this.role = role;
@@ -50,6 +52,7 @@ public final class Window {
     users = new UsersPage(steps);
     tickets = new TicketsPage(steps);
     ticket = new TicketPage(steps);
+    deletedTickets = new DeletedTicketsPage(steps);
   }
 
   /**

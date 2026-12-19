@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { AppLayout } from "./components/AppLayout";
 import { RequireAdmin } from "./components/RequireAdmin";
 import { RequireAuth } from "./components/RequireAuth";
+import { DeletedTicketsPage } from "./pages/DeletedTicketsPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { MyTicketsPage } from "./pages/MyTicketsPage";
@@ -23,6 +24,7 @@ export function App() {
           <Route path="tickets/:id" element={<TicketDetailPage />} />
           <Route element={<RequireAdmin />}>
             <Route path="users" element={<UsersPage />} />
+            <Route path="deleted-tickets" element={<DeletedTicketsPage />} />
           </Route>
         </Route>
       </Route>
