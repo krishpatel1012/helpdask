@@ -10,7 +10,7 @@ mock.module("../../lib/db", () => ({ prisma: { ticket: { findUnique } } }));
 
 const { polishReply } = await import("./polish-reply.service");
 const { TicketNotFoundError } = await import("./tickets.service");
-const { AI_DAILY_LIMIT_POLISH, AiUnavailableError } = await import("../../lib/ai");
+const { AI_DAILY_LIMIT_POLISH, AiUnavailableError, assistModel } = await import("../../lib/ai");
 
 const BUSY = "The AI is busy right now. Try again in a minute, or send your reply as it is.";
 
@@ -52,6 +52,12 @@ afterEach(() => {
 });
 
 describe("polishReply", () => {
+  test("uses the models with the extra fallback", async () => {
+    await polishReply(7, "Asha Agent", draft);
+
+    expect(modelCall().model).toBe(assistModel);
+  });
+
   test("greets the student by first name and signs with the agent's name", async () => {
     const reply = await polishReply(7, "Asha Agent", draft);
 

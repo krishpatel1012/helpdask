@@ -6,7 +6,7 @@ import {
   AiUnavailableError,
   aiConfigured,
   aiUnavailable,
-  replyModel,
+  assistModel,
 } from "../../lib/ai";
 import { prisma } from "../../lib/db";
 import { TicketNotFoundError } from "./tickets.service";
@@ -80,7 +80,7 @@ export async function summarizeTicket(ticketId: number) {
 
   try {
     const { text } = await generateText({
-      model: replyModel,
+      model: assistModel,
       instructions,
       prompt: [
         `Student: ${ticket.studentName ?? "(name unknown)"}`,
