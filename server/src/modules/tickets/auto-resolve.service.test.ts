@@ -105,7 +105,10 @@ describe("autoResolveTicket", () => {
       "assign ai-agent",
       "Processing -> Resolved",
     ]);
-    expect(updateMany.mock.calls[2]![0].data.resolvedAt).toBeInstanceOf(Date);
+    expect(updateMany.mock.calls[2]![0].data).toMatchObject({
+      resolvedAt: expect.any(Date),
+      resolvedById: "ai-agent",
+    });
     expect(createReply).toHaveBeenCalledWith({
       data: { ticketId: 7, body: REPLY, fromAi: true },
       select: { id: true },

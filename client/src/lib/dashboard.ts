@@ -40,6 +40,33 @@ export const dashboardQuery = queryOptions({
   queryFn: ({ signal }) => fetchDashboard(signal),
 });
 
+// GET /api/dashboard/workload (admins only), most open tickets first.
+export type TeamWorkload = {
+  agents: {
+    id: string;
+    name: string;
+    openTickets: number;
+    // Resolved or Closed since Monday, in the viewer's time zone.
+    resolvedThisWeek: number;
+  }[];
+  // Open tickets assigned to nobody.
+  unassignedOpen: number;
+};
+
+export async function fetchWorkload(signal?: AbortSignal) {
+  const { data } = await api.get<TeamWorkload>("/dashboard/workload", {
+    params: { timeZone: viewerTimeZone() },
+    signal,
+  });
+  return data;
+}
+
+// Use with useQuery, for admins only. Under ["tickets"], so any ticket change refreshes it.
+export const workloadQuery = queryOptions({
+  queryKey: ["tickets", "dashboard", "workload"],
+  queryFn: ({ signal }) => fetchWorkload(signal),
+});
+
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;

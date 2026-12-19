@@ -1,6 +1,7 @@
 import { AI_AGENT_ID } from "../../lib/ai-agent";
 import { prisma } from "../../lib/db";
 import { TicketStatus } from "../../generated/prisma/enums";
+import { assignableUser } from "../tickets/tickets.service";
 import type { DashboardQuery } from "./dashboard.schema";
 
 // Resolved and Closed both count as done.
@@ -15,8 +16,8 @@ export const CHART_DAYS = 30;
 // - openTickets: tickets waiting for an agent (status Open).
 // - myOpenTickets: Open tickets assigned to the logged-in user (`userId`), for the sidebar's
 //   "My tickets" link.
-// - resolvedByAi: Resolved or Closed tickets still assigned to the AI agent (auto-resolve
-//   unassigns it from the tickets it can't resolve).
+// - resolvedByAi: Resolved or Closed tickets the AI agent resolved (resolvedById), whoever they
+//   are assigned to now.
 // - resolvedByAiPercent: resolvedByAi out of totalTickets, rounded to one decimal; 0 when there
 //   are no tickets.
 // - averageResolutionSeconds: average time from arrival to resolvedAt over Resolved / Closed
@@ -30,7 +31,7 @@ export async function getDashboardStats({ timeZone }: DashboardQuery, userId: st
       prisma.ticket.count({ where: { deletedAt: null } }),
       prisma.ticket.count({ where: { deletedAt: null, status: TicketStatus.Open } }),
       prisma.ticket.count({
-        where: { deletedAt: null, status: { in: doneStatuses }, assignedToId: AI_AGENT_ID },
+        where: { deletedAt: null, status: { in: doneStatuses }, resolvedById: AI_AGENT_ID },
       }),
       prisma.ticket.count({
         where: { deletedAt: null, status: TicketStatus.Open, assignedToId: userId },
@@ -63,4 +64,47 @@ export async function getDashboardStats({ timeZone }: DashboardQuery, userId: st
     averageResolutionSeconds: seconds == null ? null : Math.round(seconds),
     ticketsPerDay,
   };
+}
+
+// How many tickets per user; userId null = nobody.
+type UserCount = { userId: string | null; count: number };
+
+// How the tickets are spread over the team (GET /api/dashboard/workload), most open tickets
+// first. Deleted tickets count nowhere.
+// - agents: every admin and agent that is not deleted (not the AI agent), also without tickets.
+// - openTickets: Open tickets assigned to them.
+// - resolvedThisWeek: Resolved or Closed tickets they resolved themselves (resolvedById),
+//   whoever they are assigned to, since Monday 00:00 of the current week in `timeZone`.
+// - unassignedOpen: Open tickets assigned to nobody.
+export async function getTeamWorkload({ timeZone }: DashboardQuery) {
+  const [users, open, resolved] = await prisma.$transaction([
+    prisma.user.findMany({ where: assignableUser, select: { id: true, name: true } }),
+    prisma.$queryRaw<UserCount[]>`
+      SELECT "assignedToId" AS "userId", COUNT(*)::int AS count
+      FROM "ticket"
+      WHERE "deletedAt" IS NULL AND "status" = 'Open'
+      GROUP BY "assignedToId"`,
+    // The week starts on Monday in the viewer's zone; resolvedAt is stored in UTC, so that
+    // moment is turned back into UTC to compare.
+    prisma.$queryRaw<UserCount[]>`
+      SELECT "resolvedById" AS "userId", COUNT(*)::int AS count
+      FROM "ticket"
+      WHERE "deletedAt" IS NULL
+        AND "status" IN ('Resolved', 'Closed')
+        AND "resolvedAt" >= (
+          date_trunc('week', now() AT TIME ZONE ${timeZone}) AT TIME ZONE ${timeZone}
+        ) AT TIME ZONE 'UTC'
+      GROUP BY "resolvedById"`,
+  ]);
+  const openBy = new Map(open.map(({ userId, count }) => [userId, count]));
+  const resolvedBy = new Map(resolved.map(({ userId, count }) => [userId, count]));
+  const agents = users
+    .map(({ id, name }) => ({
+      id,
+      name,
+      openTickets: openBy.get(id) ?? 0,
+      resolvedThisWeek: resolvedBy.get(id) ?? 0,
+    }))
+    .sort((a, b) => b.openTickets - a.openTickets || a.name.localeCompare(b.name));
+  return { agents, unassignedOpen: openBy.get(null) ?? 0 };
 }

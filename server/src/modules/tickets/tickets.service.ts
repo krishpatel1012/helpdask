@@ -63,7 +63,7 @@ const hiddenStatuses: TicketStatus[] = [TicketStatus.New, TicketStatus.Processin
 
 // Users a ticket can be assigned to: admins and agents that are not deleted. Not the AI agent:
 // only auto-resolve assigns tickets to it.
-const assignableUser = {
+export const assignableUser = {
   id: { not: AI_AGENT_ID },
   deletedAt: null,
   role: { in: [Role.Admin, Role.Agent] },
@@ -89,19 +89,20 @@ export function listAssignees() {
   });
 }
 
-// The resolvedAt to save with a status change: set the first time a ticket is Resolved or
-// Closed, kept while it stays done (Resolved <-> Closed), cleared when it is opened again.
-// undefined = leave it as it is.
-function resolvedAtFor(status: TicketStatus | undefined, current: Date | null) {
-  if (status === TicketStatus.Open) return null;
+// The resolvedAt and resolvedById (`actorId`) to save with a status change: set the first time a
+// ticket is Resolved or Closed, kept while it stays done (Resolved <-> Closed), cleared when it is
+// opened again. Empty = leave them as they are.
+function resolutionFor(status: TicketStatus | undefined, current: Date | null, actorId: string) {
+  if (status === TicketStatus.Open) return { resolvedAt: null, resolvedById: null };
   if ((status === TicketStatus.Resolved || status === TicketStatus.Closed) && !current) {
-    return new Date();
+    return { resolvedAt: new Date(), resolvedById: actorId };
   }
-  return undefined;
+  return {};
 }
 
 // Changes the status, category and / or assignee (null = unassign); fields left out stay as
-// they are. `actorId` is the logged-in user: assigning the ticket to someone else notifies
+// they are. `actorId` is the logged-in user: they are saved as the one who resolved it (also when
+// it is assigned to someone else), and assigning the ticket to someone else notifies
 // them (a TicketAssigned notification); assigning it to yourself, or to whoever already has
 // it, doesn't. Reassigning or unassigning it removes the previous assignee's TicketAssigned
 // notifications for it. Throws TicketNotFoundError or AssigneeNotFoundError (unknown, deleted or not an
@@ -154,7 +155,7 @@ export async function updateTicket(
         status,
         category,
         assignedToId,
-        resolvedAt: resolvedAtFor(status, ticket.resolvedAt),
+        ...resolutionFor(status, ticket.resolvedAt, actorId),
       },
       select: ticketDetailSelect,
     });
@@ -272,6 +273,7 @@ export async function listTickets(
     status,
     resolvedBy,
     assignedTo,
+    assignee,
     sortBy,
     sortOrder,
     page,
@@ -283,11 +285,13 @@ export async function listTickets(
     deletedAt: null,
     status: status ?? { notIn: hiddenStatuses },
     assignedToId: assignedTo === "me" ? userId : undefined,
-    // Resolved by AI: the same rule as the dashboard's resolvedByAi count.
-    AND:
-      resolvedBy === "ai"
-        ? [{ status: { in: [TicketStatus.Resolved, TicketStatus.Closed] }, assignedToId: AI_AGENT_ID }]
-        : undefined,
+    AND: [
+      // Resolved by AI: the same rule as the dashboard's resolvedByAi count.
+      ...(resolvedBy === "ai"
+        ? [{ status: { in: [TicketStatus.Resolved, TicketStatus.Closed] }, resolvedById: AI_AGENT_ID }]
+        : []),
+      ...(assignee ? [{ assignedToId: assignee === "none" ? null : assignee }] : []),
+    ],
     category,
     subject: subject ? { contains: literal(subject), mode: "insensitive" } : undefined,
     OR: sender

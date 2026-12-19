@@ -185,7 +185,7 @@ export async function autoResolveTicket(ticketId: number) {
     await prisma.$transaction(async (tx) => {
       const resolved = await tx.ticket.updateMany({
         where: { id: ticketId, deletedAt: null, status: TicketStatus.Processing },
-        data: { status: TicketStatus.Resolved, resolvedAt: new Date() },
+        data: { status: TicketStatus.Resolved, resolvedAt: new Date(), resolvedById: AI_AGENT_ID },
       });
       // An agent changed the status, or an admin deleted it, meanwhile: leave the ticket to them, without the reply.
       if (resolved.count === 0) {

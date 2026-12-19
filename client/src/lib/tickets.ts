@@ -60,11 +60,15 @@ export const TICKET_SORT_FIELDS = [
 ] as const;
 export type TicketSortField = (typeof TICKET_SORT_FIELDS)[number];
 
+// PostgreSQL can't store or compare text with a NUL character (%00 in a URL): refuse it here.
+const hasNoNul = (value: string) => !value.includes("\0");
+
 // Text typed into a column filter. Blank means "no filter".
 const searchText = z
   .string()
   .trim()
   .max(200, { error: "Filter must be at most 200 characters." })
+  .refine(hasNoNul, { error: "Filter has an invalid character." })
   .transform((value) => value || undefined)
   .optional();
 
@@ -85,6 +89,14 @@ export const ticketListParamsSchema = z.object({
   // "me": only the tickets assigned to the logged-in user. Set by the My tickets page, not
   // read from the URL.
   assignedTo: z.enum(["me"], { error: "Unknown assignee." }).optional(),
+  // "none" = unassigned, else a user id: the tickets assigned to that admin or agent.
+  assignee: z
+    .string({ error: "Unknown assignee." })
+    .trim()
+    .max(100, { error: "Unknown assignee." })
+    .refine(hasNoNul, { error: "Unknown assignee." })
+    .transform((value) => value || undefined)
+    .optional(),
   sortBy: z.enum(TICKET_SORT_FIELDS, { error: "Unknown sort field." }).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"], { error: "Sort order must be asc or desc." }).default("desc"),
   // 1-based. A page past the end returns no tickets (and the real total).
@@ -105,6 +117,11 @@ export type TicketListParams = z.infer<typeof ticketListParamsSchema>;
 export type TicketFilterParam = "subject" | "sender" | "category" | "status";
 export const TICKET_FILTER_PARAMS: TicketFilterParam[] = ["subject", "sender", "category", "status"];
 
+// Filters without a column, set by links on the home page ("Resolved automatically", an agent in
+// "Team workload") and shown as removable buttons in the filter bar.
+export type TicketLinkFilter = "resolvedBy" | "assignee";
+export const TICKET_LINK_FILTERS: TicketLinkFilter[] = ["resolvedBy", "assignee"];
+
 export const DEFAULT_TICKET_SORT = { sortBy: "createdAt", sortOrder: "desc" } as const;
 
 export const DEFAULT_TICKET_PAGE = { page: 1, pageSize: DEFAULT_PAGE_SIZE } as const;
@@ -117,11 +134,10 @@ export function parseTicketListParams(params: URLSearchParams): TicketListParams
     const parsed = ticketListParamsSchema.shape[key].safeParse(params.get(key) ?? undefined);
     if (parsed.success && parsed.data) Object.assign(result, { [key]: parsed.data });
   }
-  // Not a column filter: set by the dashboard's "Resolved automatically" link.
-  const resolvedBy = ticketListParamsSchema.shape.resolvedBy.safeParse(
-    params.get("resolvedBy") ?? undefined,
-  );
-  if (resolvedBy.success && resolvedBy.data) result.resolvedBy = resolvedBy.data;
+  for (const key of TICKET_LINK_FILTERS) {
+    const parsed = ticketListParamsSchema.shape[key].safeParse(params.get(key) ?? undefined);
+    if (parsed.success && parsed.data) Object.assign(result, { [key]: parsed.data });
+  }
   const sort = ticketListParamsSchema.pick({ sortBy: true, sortOrder: true }).safeParse({
     sortBy: params.get("sortBy") ?? undefined,
     sortOrder: params.get("sortOrder") ?? undefined,
