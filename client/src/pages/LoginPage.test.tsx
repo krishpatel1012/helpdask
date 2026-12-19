@@ -65,4 +65,32 @@ describe("LoginPage", () => {
     await waitFor(() => expect(screen.queryByText("Email is required.")).toBeNull());
     expect(screen.queryByText("Password is required.")).not.toBeNull();
   });
+
+  it("shows and hides the password without submitting or losing it", async () => {
+    const { password } = renderPage();
+    fireEvent.change(password, { target: { value: "secret" } });
+    expect(password).toHaveAttribute("type", "password");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    expect(password).toHaveValue("secret");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+    await settle();
+    expect(screen.queryByText("Email is required.")).toBeNull();
+    expect(authClient.signIn.email).not.toHaveBeenCalled();
+  });
+
+  it("hides a shown password when the form is submitted", async () => {
+    vi.mocked(authClient.signIn.email).mockResolvedValue({ data: null, error: { status: 401 } } as never);
+    const { email, password, submit } = renderPage();
+    fireEvent.change(email, { target: { value: "a@example.com" } });
+    fireEvent.change(password, { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    fireEvent.click(submit);
+
+    await screen.findByText("Invalid email or password.");
+    expect(password).toHaveAttribute("type", "password");
+  });
 });
