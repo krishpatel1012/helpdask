@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "../lib/auth-client";
 import { dashboardQuery } from "../lib/dashboard";
 import { Role } from "../lib/role";
+import { APP_NAME, Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -44,14 +45,9 @@ export function Navbar() {
             to="/"
             className="flex items-center gap-2.5 rounded-md px-2 text-base font-extrabold tracking-tight text-sidebar-primary focus-visible:outline-2 focus-visible:outline-sidebar-ring"
           >
-            {/* A ticket stub: the app's mark. */}
-            <span
-              aria-hidden
-              className="grid size-7 place-items-center rounded-md bg-sidebar-marker text-xs font-extrabold text-sidebar-primary-foreground"
-            >
-              TM
-            </span>
-            Ticket Man
+            <Logo className="size-9 shrink-0" />
+            {/* Two lines in the sidebar, where it shares the row with the bell. */}
+            <span className="leading-tight">{APP_NAME}</span>
           </Link>
           {user && <NotificationBell className={PANEL_BUTTON} />}
         </div>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "../lib/auth-client";
+import { APP_NAME, Logo } from "../components/Logo";
 
 const loginSchema = z.object({
   email: z
@@ -64,7 +65,10 @@ export function LoginPage() {
       <div className="flex items-center justify-center bg-card px-6 py-16">
         <div className="w-full max-w-sm">
           {/* On wide screens the name is on the brand panel. */}
-          <p className="mb-10 text-lg font-extrabold tracking-tight text-primary lg:hidden">Ticket Man</p>
+          <p className="mb-10 flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-primary lg:hidden">
+            <Logo className="size-9 shrink-0" />
+            {APP_NAME}
+          </p>
           <h1 className="text-3xl font-extrabold tracking-tight">Sign in</h1>
           <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8">
             <FieldGroup>
@@ -128,7 +132,10 @@ function BrandPanel() {
       aria-hidden
       className="hidden flex-col justify-between overflow-hidden bg-brand p-10 text-brand-foreground lg:flex"
     >
-      <p className="text-xl font-extrabold tracking-tight">Ticket Man</p>
+      <p className="flex h-11 items-center gap-3 text-xl font-extrabold tracking-tight">
+        <Logo className="size-11 shrink-0" />
+        {APP_NAME}
+      </p>
 
       <div className="mx-auto w-full max-w-lg">
         <div className="overflow-hidden rounded-lg bg-white/[0.06] ring-1 ring-white/15">
@@ -156,7 +163,7 @@ function BrandPanel() {
       </div>
 
       {/* Same height as the name above, so the preview stays centred. */}
-      <div className="h-7" />
+      <div className="h-11" />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-# Ticket Man
+# Ticket Management
 
 AI-assisted support ticket system. See `project-scope.md`, `tech-stack.md` and `implementation-plan.md`.
 
