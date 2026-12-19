@@ -3,6 +3,8 @@ package com.ticketman.e2e.tests;
 import com.ticketman.e2e.support.Api;
 import com.ticketman.e2e.support.BaseTest;
 import com.ticketman.e2e.support.Config.Account;
+import com.ticketman.e2e.support.Role;
+import com.ticketman.e2e.support.Window;
 import io.qameta.allure.Description;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
@@ -91,5 +93,68 @@ public class DashboardTests extends BaseTest {
     home.switchTheme("light");
     steps.reload();
     home.checkTheme("light");
+  }
+
+  @Test(
+      priority = 5,
+      description = "TC_DSH_05 Admin opens an agent's tickets from Team workload")
+  @Owner("admin")
+  @Feature("Team workload")
+  @Story("Tickets of one agent")
+  @Severity(SeverityLevel.CRITICAL)
+  @Description("The list shows only that agent's tickets, until the filter is removed.")
+  public void openAgentTicketsFromWorkload() {
+    Account agent = api.createAgent();
+    Api.Ticket theirs = api.createTicket("Assigned to the agent");
+    Api.Ticket other = api.createTicket("Assigned to nobody");
+    api.assign(theirs, agent);
+    signInAs(role);
+    home.checkWorkload(agent, 1, 0);
+
+    home.openTicketsOf(agent);
+    tickets.checkShown("Tickets");
+    tickets.checkAssigneeFilter(agent.name());
+    tickets.checkListed(theirs.subject(), "Open");
+    tickets.checkNotListed(other.subject());
+
+    tickets.removeAssigneeFilter(agent.name());
+    tickets.checkListed(theirs.subject(), "Open");
+    tickets.checkListed(other.subject(), "Open");
+  }
+
+  @Test(
+      priority = 6,
+      description = "TC_DSH_06 A resolved ticket counts for who resolved it, not for the assignee")
+  @Owner("admin")
+  @Feature("Team workload")
+  @Story("Resolved this week")
+  @Severity(SeverityLevel.CRITICAL)
+  @Description(
+      "The admin resolves one of the agent's tickets and the agent the other: each counts their own.")
+  public void resolvedTicketCountsForResolver() {
+    Account agent = api.createAgent();
+    Api.Ticket byAdmin = api.createTicket("Resolved by the admin");
+    Api.Ticket byAgent = api.createTicket("Resolved by the agent");
+    api.assign(byAdmin, agent);
+    api.assign(byAgent, agent);
+    Account admin = signInAs(role);
+    home.checkWorkload(agent, 2, 0);
+    int before = home.readResolvedThisWeek(admin);
+
+    ticket.open(byAdmin);
+    ticket.choose("Status", "Resolved");
+    sidebar.open("Dashboard");
+    home.checkWorkload(agent, 1, 0);
+    home.checkResolvedThisWeek(admin, before + 1);
+
+    Window agentWindow = openWindow(Role.AGENT);
+    agentWindow.login.signInAs(agent);
+    agentWindow.ticket.open(byAgent);
+    agentWindow.ticket.choose("Status", "Resolved");
+
+    steps.focus();
+    steps.reload();
+    home.checkWorkload(agent, 0, 1);
+    home.checkResolvedThisWeek(admin, before + 1);
   }
 }

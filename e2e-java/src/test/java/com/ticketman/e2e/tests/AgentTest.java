@@ -78,4 +78,15 @@ public class AgentTest extends BaseTest {
     home.checkShown(api.demoAgent().name());
     deletedTickets.checkApiRefused(created);
   }
+
+  @Test(priority = 5, description = "TC_ACC_05 Agent can't see the team workload")
+  @Feature("Access control")
+  @Story("Team workload is for admins")
+  @Severity(SeverityLevel.BLOCKER)
+  @Description("The home page has no Team workload, and the API answers 403.")
+  public void cannotSeeTeamWorkload() {
+    login.signInAs(api.demoAgent());
+    home.checkNoWorkload();
+    home.checkWorkloadApiRefused();
+  }
 }

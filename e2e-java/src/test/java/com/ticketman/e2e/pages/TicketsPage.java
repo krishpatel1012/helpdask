@@ -142,6 +142,19 @@ public final class TicketsPage {
     steps.check("the filters are gone", () -> assertThat(page).hasURL("/tickets"));
   }
 
+  /** The button that a click on a person in Team workload adds to the filter bar. */
+  public void checkAssigneeFilter(String name) {
+    steps.check(
+        "the list shows the tickets assigned to " + name,
+        assigneeFilter(name),
+        () -> assertThat(assigneeFilter(name)).isVisible());
+  }
+
+  public void removeAssigneeFilter(String name) {
+    steps.click("Assigned to: " + name, assigneeFilter(name));
+    steps.check("the filter is gone", () -> assertThat(page).hasURL("/tickets"));
+  }
+
   public void checkListed(String subject, String text) {
     steps.check(
         "\"" + subject + "\" is listed with \"" + text + "\"",
@@ -171,6 +184,12 @@ public final class TicketsPage {
         option,
         page.getByRole(
             AriaRole.OPTION, new Page.GetByRoleOptions().setName(option).setExact(true)));
+  }
+
+  private Locator assigneeFilter(String name) {
+    return page.getByRole(
+        AriaRole.BUTTON,
+        new Page.GetByRoleOptions().setName("Remove filter: Assigned to: " + name));
   }
 
   private Locator header(String column) {
