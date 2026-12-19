@@ -20,11 +20,13 @@ public final class Api {
   public record Ticket(int id, String subject, String studentEmail) {}
 
   public static final String STUDENT = "Riya Sharma";
-  // Asks for a person, so auto-resolve leaves the ticket for an agent (server/Knowledge-Base.md).
   public static final String EMAIL_TEXT =
       "Hi, when I click on my course I only see a blank page. Can I speak to a person, please?";
 
-  // Longer than classifying and answering one ticket may take on the server.
+  // The only category auto-resolve never answers: it goes to an agent without asking the AI.
+  private static final String NEVER_AUTO_RESOLVED = "RefundRequest";
+
+  // Longer than one ticket may wait for auto-resolve on the server.
   private static final Duration AUTO_RESOLVE_WAIT = Duration.ofMinutes(3);
 
   private final APIRequestContext request;
@@ -101,14 +103,16 @@ public final class Api {
   }
 
   /**
-   * @param category the category the student chose (a TicketCategory value). Never left out: the
-   *     server would ask the real AI for one.
+   * Always sent as a refund request: with auto-resolve on, the AI would sometimes answer any other
+   * ticket before the test can use it. The category the test wants is set once the ticket is Open.
+   *
+   * @param category the ticket's category when this returns (a TicketCategory value)
    */
   public Ticket createTicket(String subject, String category) {
     String unique = unique(subject);
     String studentEmail = uniqueEmail("student");
     JsonObject email = email(unique, studentEmail);
-    email.addProperty("category", category);
+    email.addProperty("category", NEVER_AUTO_RESOLVED);
 
     APIResponse response =
         request.post(
@@ -119,6 +123,7 @@ public final class Api {
     int id = json(response).getAsJsonObject("ticket").get("id").getAsInt();
     createdTickets.add(id);
     waitUntilOpen(id);
+    if (!category.equals(NEVER_AUTO_RESOLVED)) update(id, "category", category);
     return new Ticket(id, unique, studentEmail);
   }
 
