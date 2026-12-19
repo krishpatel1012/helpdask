@@ -20,23 +20,32 @@ export function isDailyLimit(error: unknown) {
   return isRateLimit(error) && /per day/i.test(String(callError(error).message));
 }
 
-// A model that answers with `primary`, or with `fallback` when Groq refuses the call because
-// primary's limit is reached (each model has its own). It switches at once, inside one SDK try,
-// so the caller's timeout covers both. Other errors are not a reason to switch.
-export function withFallback(primary: Model, fallback: Model): Model {
+// True when another model may well answer: this one's limit is reached, or Groq is overloaded
+// (498) or failing (5xx).
+function isBusy(error: unknown) {
+  const { statusCode } = callError(error);
+  return isRateLimit(error) || statusCode === 498 || (typeof statusCode === "number" && statusCode >= 500);
+}
+
+// A model that answers with the first of `models` that isn't busy (each has its own limit). It
+// switches at once, inside one SDK try, so the caller's timeout covers all of them. Any other
+// error of the first model (e.g. a bad request) is thrown; a later model that fails that way
+// (e.g. Groq withdrew it) is skipped.
+export function withFallback(primary: Model, ...fallbacks: Model[]): Model {
   async function run<T>(call: (model: Model) => PromiseLike<T>): Promise<T> {
-    try {
-      return await call(primary);
-    } catch (error) {
-      if (!isRateLimit(error)) throw error;
-      console.warn(`${primary.modelId} reached its limit, using ${fallback.modelId}.`);
+    const busy: unknown[] = [];
+    for (const model of [primary, ...fallbacks]) {
       try {
-        return await call(fallback);
-      } catch (fallbackError) {
-        // Only primary has a short wait: report that one, since trying again soon can work.
-        throw isDailyLimit(fallbackError) && !isDailyLimit(error) ? error : fallbackError;
+        return await call(model);
+      } catch (error) {
+        const unavailable = model !== primary && typeof callError(error).statusCode === "number";
+        if (!isBusy(error) && !unavailable) throw error;
+        if (isBusy(error)) busy.push(error);
+        console.warn(`${model.modelId} is not available (${callError(error).statusCode}).`);
       }
     }
+    // Report a model with a short wait if there is one, since trying again soon can work.
+    throw busy.find((error) => !isDailyLimit(error)) ?? busy[0];
   }
   return {
     specificationVersion: primary.specificationVersion,
@@ -48,9 +57,39 @@ export function withFallback(primary: Model, fallback: Model): Model {
   };
 }
 
-// The model the AI features use, through the Vercel AI SDK. The Groq provider reads
+// `model` without reasoning, whatever effort the caller asks for. For Qwen: its thinking could
+// end up in the answer, and it answers sooner without. (gpt-oss can't turn it off.)
+export function withoutReasoning(model: Model): Model {
+  type Options = Parameters<Model["doGenerate"]>[0];
+  const change = (options: Options): Options => ({
+    ...options,
+    providerOptions: {
+      ...options.providerOptions,
+      groq: { ...options.providerOptions?.groq, reasoningEffort: "none" },
+    },
+  });
+  return {
+    specificationVersion: model.specificationVersion,
+    provider: model.provider,
+    modelId: model.modelId,
+    supportedUrls: model.supportedUrls,
+    doGenerate: (options) => model.doGenerate(change(options)),
+    doStream: (options) => model.doStream(change(options)),
+  };
+}
+
+// The models the AI features use, through the Vercel AI SDK. The Groq provider reads
 // GROQ_API_KEY from the environment.
-export const replyModel = withFallback(groq("openai/gpt-oss-120b"), groq("openai/gpt-oss-20b"));
+const large = groq("openai/gpt-oss-120b");
+const small = groq("openai/gpt-oss-20b");
+
+// For the background jobs (classify, auto-resolve).
+export const replyModel = withFallback(large, small);
+
+// For Summarize and Polish, where an agent waits for the answer and reads it: one more model.
+// Not for auto-resolve, whose answers nobody checks. Groq lists Qwen as a preview model, so it
+// may disappear: it is then skipped.
+export const assistModel = withFallback(large, small, withoutReasoning(groq("qwen/qwen3.8-27b")));
 
 // True when the AI features can run. Without a key they answer 503 instead of failing at start.
 export function aiConfigured() {

@@ -10,7 +10,7 @@ mock.module("../../lib/db", () => ({ prisma: { ticket: { findUnique } } }));
 
 const { summarizeTicket } = await import("./summary.service");
 const { TicketNotFoundError } = await import("./tickets.service");
-const { AI_DAILY_LIMIT_SUMMARY, AiUnavailableError } = await import("../../lib/ai");
+const { AI_DAILY_LIMIT_SUMMARY, AiUnavailableError, assistModel } = await import("../../lib/ai");
 
 const BUSY = "The AI is busy right now. Try again in a minute.";
 
@@ -65,6 +65,12 @@ afterEach(() => {
 });
 
 describe("summarizeTicket", () => {
+  test("uses the models with the extra fallback", async () => {
+    await summarizeTicket(7);
+
+    expect(generateText.mock.calls[0]![0].model).toBe(assistModel);
+  });
+
   test("returns the model's summary, trimmed", async () => {
     generateText.mockResolvedValue({ text: "\n  Riya wants a refund.  \n" });
 

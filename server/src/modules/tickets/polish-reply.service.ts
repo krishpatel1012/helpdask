@@ -6,7 +6,7 @@ import {
   AiUnavailableError,
   aiConfigured,
   aiUnavailable,
-  replyModel,
+  assistModel,
 } from "../../lib/ai";
 import { prisma } from "../../lib/db";
 import type { PolishReplyInput } from "./tickets.schema";
@@ -54,7 +54,7 @@ export async function polishReply(
 
   try {
     const { text } = await generateText({
-      model: replyModel,
+      model: assistModel,
       instructions,
       prompt: [
         `Student: ${ticket.studentName ?? "(name unknown)"}`,

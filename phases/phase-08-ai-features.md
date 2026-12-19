@@ -9,6 +9,7 @@ Why here: the AI needs tickets to read (Phase 4) and articles to answer from (Ph
 - [ ] Turn on prompt caching for the fixed part of the prompt
 - [ ] Save the results on the ticket
 - [ ] Show the summary on the ticket detail page (on demand for now: the "Summarize" button writes a new, unsaved summary of the email and replies on every click; saving one per ticket comes with the AI job)
+- [x] Third model (`qwen/qwen3.8-27b`) for Summarize and Polish when the first two are busy or at their limit
 - [ ] Show the suggested reply in the reply box, so the agent can edit it and send it
 - [ ] "Regenerate" button to run the AI again
 - [ ] Handle errors: retry, and show the ticket without AI results if the AI fails
