@@ -22,6 +22,18 @@ export const EDITABLE_STATUSES = [
   TicketStatus.Closed,
 ] as const;
 
+// While a ticket has one of these statuses agents can't change its assignee (reopen it first), and
+// an admin who assigns it to someone reopens it.
+// Keep in sync with assignmentLockedStatuses in server/src/modules/tickets/tickets.schema.ts.
+export const ASSIGNMENT_LOCKED_STATUSES: readonly TicketStatus[] = [
+  TicketStatus.Resolved,
+  TicketStatus.Closed,
+];
+
+export function isAssignmentLocked(status: TicketStatus) {
+  return ASSIGNMENT_LOCKED_STATUSES.includes(status);
+}
+
 // Keep in sync with the TicketCategory enum in server/prisma/schema.prisma.
 export const TicketCategory = {
   GeneralQuestion: "GeneralQuestion",
@@ -254,13 +266,22 @@ export const updateTicketSchema = z
 export type UpdateTicketValues = z.infer<typeof updateTicketSchema>;
 
 // PATCH /api/tickets/:id: changes the status, category and / or assignee. Returns the updated
-// ticket. Rejects with 400 when the agent no longer exists.
+// ticket, which is Open again when an admin assigned a Resolved or Closed one to someone. Rejects
+// with 400 when the agent no longer exists, or when the assignee of a Resolved or Closed ticket
+// can't be changed (see assigneeFieldError).
 export async function updateTicket(id: string, values: UpdateTicketValues): Promise<TicketDetail> {
   const { data } = await api.patch<{ ticket: TicketDetail }>(
     `/tickets/${encodeURIComponent(id)}`,
     values,
   );
   return data.ticket;
+}
+
+// The server's message when updateTicket failed because of the assignee (400 with
+// fields.assignedToId); undefined for any other failure.
+export function assigneeFieldError(error: unknown): string | undefined {
+  if (!isAxiosError<{ fields?: { assignedToId?: string } }>(error)) return undefined;
+  return error.response?.status === 400 ? error.response.data?.fields?.assignedToId : undefined;
 }
 
 // DELETE /api/tickets/:id: soft-deletes the ticket (admins only), so it leaves the lists and the

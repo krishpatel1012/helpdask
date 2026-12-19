@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { ArrowLeft, CircleAlert } from "lucide-react";
+import { useEffect, useId } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -19,11 +20,13 @@ import { TicketSummary } from "../components/TicketSummary";
 import { authClient } from "../lib/auth-client";
 import { Role } from "../lib/role";
 import {
+  assigneeFieldError,
   assigneesQuery,
   TICKET_CATEGORY_LABELS,
   TicketCategory,
   type TicketDetail,
   EDITABLE_STATUSES,
+  isAssignmentLocked,
   ticketQuery,
   type UpdateTicketValues,
   updateTicket,
@@ -201,13 +204,20 @@ function useUpdateTicket(ticket: TicketDetail) {
       queryClient.setQueryData(ticketQuery(id).queryKey, updated);
       await queryClient.invalidateQueries({ queryKey: ["tickets"] });
     },
+    // The server refused the assignee: this page is out of date, e.g. someone closed the ticket.
+    // Returned, so the mutation stays pending (the select disabled) until the ticket is fresh.
+    onError: (error) =>
+      assigneeFieldError(error)
+        ? queryClient.invalidateQueries({ queryKey: ["tickets"] })
+        : undefined,
   });
   // Validates the change before sending it; an invalid value is ignored.
   function save(values: Record<string, unknown>) {
     const parsed = updateTicketSchema.safeParse(values);
     if (parsed.success) mutation.mutate(parsed.data);
   }
-  return { save, isPending: mutation.isPending, isError: mutation.isError };
+  const { isPending, isError, error, reset } = mutation;
+  return { save, isPending, isError, error, reset };
 }
 
 type SelectItemOption = { value: string | null; label: string; disabled?: boolean };
@@ -221,6 +231,7 @@ function TicketFieldSelect({
   disabled,
   onChange,
   errors,
+  hint,
 }: {
   labelId: string;
   items: SelectItemOption[];
@@ -229,7 +240,10 @@ function TicketFieldSelect({
   onChange: (value: string | null) => void;
   // Messages to show under the select, e.g. a failed save.
   errors: (string | false)[];
+  // Shown under the select, e.g. why it is disabled.
+  hint?: string;
 }) {
+  const hintId = useId();
   return (
     <div>
       <Select
@@ -241,7 +255,11 @@ function TicketFieldSelect({
         }}
         disabled={disabled}
       >
-        <SelectTrigger aria-labelledby={labelId} className="w-full">
+        <SelectTrigger
+          aria-labelledby={labelId}
+          aria-describedby={hint ? hintId : undefined}
+          className="w-full"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -252,6 +270,11 @@ function TicketFieldSelect({
           ))}
         </SelectContent>
       </Select>
+      {hint && (
+        <p id={hintId} className="mt-1.5 text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
       {errors.filter(Boolean).map((message) => (
         <Alert key={String(message)} variant="destructive" className="mt-2">
           <CircleAlert />
@@ -312,17 +335,28 @@ function CategorySelect({ ticket }: { ticket: TicketDetail }) {
   );
 }
 
-// An admin or agent, or Unassigned. Any admin or agent can (re)assign any ticket.
+// An admin or agent, or Unassigned. Any admin or agent can (re)assign any ticket. A Resolved or
+// Closed one is locked for agents until it is reopened; an admin can assign it to someone, which
+// reopens it, but not unassign it.
 function AssigneeSelect({ ticket }: { ticket: TicketDetail }) {
   const update = useUpdateTicket(ticket);
   const assignees = useQuery(assigneesQuery);
+  const { data: session } = authClient.useSession();
+  const isAdmin = session?.user.role === Role.Admin;
+  const locked = isAssignmentLocked(ticket.status);
+
+  // Once the ticket is reopened, an earlier "Reopen it first" no longer applies.
+  const { reset } = update;
+  useEffect(() => {
+    if (!locked) reset();
+  }, [locked, reset]);
 
   // "Unassigned" first, then everyone by name. The current assignee is always an option, so
   // their name shows while the list loads.
   const people = assignees.data ?? [];
   const current = ticket.assignedTo;
   const items: SelectItemOption[] = [
-    { value: null, label: "Unassigned" },
+    { value: null, label: "Unassigned", disabled: locked },
     ...(current && !people.some((person) => person.id === current.id) ? [current] : []),
     ...people,
   ].map((item) => ("id" in item ? { value: item.id, label: item.name } : item));
@@ -332,11 +366,19 @@ function AssigneeSelect({ ticket }: { ticket: TicketDetail }) {
       labelId="ticket-assignee"
       items={items}
       value={current?.id ?? null}
-      disabled={assignees.isPending || update.isPending}
+      disabled={(locked && !isAdmin) || assignees.isPending || update.isPending}
       onChange={(assignedToId) => update.save({ assignedToId })}
+      hint={
+        !locked
+          ? undefined
+          : isAdmin
+            ? "Assigning it to someone else reopens the ticket."
+            : "Reopen to reassign."
+      }
       errors={[
         assignees.isError && "Could not load the agents. Please try again.",
-        update.isError && "Could not assign the ticket. Please try again.",
+        update.isError &&
+          (assigneeFieldError(update.error) ?? "Could not assign the ticket. Please try again."),
       ]}
     />
   );

@@ -14,6 +14,7 @@ import {
 import {
   addReply,
   AssigneeNotFoundError,
+  AssignmentLockedError,
   deleteTicket,
   getTicket,
   listAssignees,
@@ -83,7 +84,8 @@ ticketsRouter.get("/:id", async (req, res) => {
 });
 // PATCH /api/tickets/:id { status?, category?, assignedToId? }: changes the status, the
 // category and / or who it is assigned to (null = unassign). Any admin or agent can change
-// any ticket.
+// any ticket, but agents can't change the assignee of a Resolved or Closed one; an admin
+// assigning it to someone reopens it.
 ticketsRouter.patch("/:id", async (req, res) => {
   const params = ticketIdParamsSchema.safeParse(req.params);
   if (!params.success) {
@@ -97,11 +99,11 @@ ticketsRouter.patch("/:id", async (req, res) => {
   }
 
   try {
-    res.json({ ticket: await updateTicket(params.data.id, parsed.data, res.locals.user.id) });
+    res.json({ ticket: await updateTicket(params.data.id, parsed.data, res.locals.user) });
   } catch (error) {
     if (error instanceof TicketNotFoundError) {
       res.status(404).json({ error: error.message });
-    } else if (error instanceof AssigneeNotFoundError) {
+    } else if (error instanceof AssigneeNotFoundError || error instanceof AssignmentLockedError) {
       res.status(400).json({ error: "Invalid input", fields: { assignedToId: error.message } });
     } else {
       throw error;

@@ -1,7 +1,7 @@
 // Ticket list: GET /api/tickets and the Tickets page. Tickets come in through the
 // inbound email webhook, like real support emails.
 import type { APIRequestContext } from "@playwright/test";
-import { admin, signInByApi } from "./helpers/auth";
+import { admin, createUser, signInByApi } from "./helpers/auth";
 import { createTicket } from "./helpers/inbound-email";
 import { expect, test } from "./helpers/test";
 
@@ -661,6 +661,63 @@ test.describe("assigning tickets", () => {
       data: { assignedToId: null },
     });
     expect(loggedOut.status()).toBe(401);
+  });
+
+  test("an agent can't reassign a Closed ticket; the assignee stays after a reload", async ({
+    page,
+    context,
+    request,
+    adminApi,
+    newApi,
+    agent,
+  }) => {
+    const other = await createUser(adminApi);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+    const url = `/api/tickets/${(await createTicket(request)).id}`;
+    await adminApi.patch(url, { data: { assignedToId: agent.id } });
+    await adminApi.patch(url, { data: { status: "Closed" } });
+
+    const response = await agentApi.patch(url, { data: { assignedToId: other.id } });
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid input",
+      fields: {
+        assignedToId: "A resolved or closed ticket can't be reassigned. Reopen it first.",
+      },
+    });
+
+    await signInByApi(context.request, agent);
+    await page.goto(url.replace("/api", ""));
+    const assignee = page.getByRole("combobox", { name: "Assigned to" });
+    await expect(assignee).toContainText(agent.name);
+    await page.reload();
+    await expect(assignee).toContainText(agent.name);
+    await expect(assignee).toBeDisabled();
+  });
+
+  test("an admin assigning a Closed ticket reopens it; it stays Open after a reload", async ({
+    page,
+    context,
+    request,
+    adminApi,
+    agent,
+  }) => {
+    const { id } = await createTicket(request);
+    await adminApi.patch(`/api/tickets/${id}`, { data: { status: "Closed" } });
+    await signInByApi(context.request, admin);
+    await page.goto(`/tickets/${id}`);
+    const status = page.getByRole("combobox", { name: "Status" });
+    const assignee = page.getByRole("combobox", { name: "Assigned to" });
+    await expect(status).toContainText("Closed");
+
+    await assignee.click();
+    await page.getByRole("option", { name: agent.name, exact: true }).click();
+
+    await expect(status).toContainText("Open");
+    await page.reload();
+    await expect(status).toContainText("Open");
+    await expect(assignee).toContainText(agent.name);
   });
 
   test("deleting an agent unassigns their tickets and removes them from assignees", async ({

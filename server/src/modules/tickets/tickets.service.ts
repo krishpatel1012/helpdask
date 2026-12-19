@@ -4,11 +4,12 @@ import type { Prisma } from "../../generated/prisma/client";
 import { Role } from "../../lib/permissions";
 import { NotificationType, TicketStatus } from "../../generated/prisma/enums";
 import { clearAssignmentNotifications } from "../notifications/notifications.service";
-import type {
-  CreateReplyInput,
-  ListDeletedTicketsQuery,
-  ListTicketsQuery,
-  UpdateTicketInput,
+import {
+  assignmentLockedStatuses,
+  type CreateReplyInput,
+  type ListDeletedTicketsQuery,
+  type ListTicketsQuery,
+  type UpdateTicketInput,
 } from "./tickets.schema";
 
 // The only ticket fields sent to clients (ticket list and inbound email webhook).
@@ -58,6 +59,12 @@ export class AssigneeNotFoundError extends Error {
   }
 }
 
+export class AssignmentLockedError extends Error {
+  constructor() {
+    super("A resolved or closed ticket can't be reassigned. Reopen it first.");
+  }
+}
+
 // Tickets auto-resolve is still working on: not shown in the list until they are Resolved or Open.
 const hiddenStatuses: TicketStatus[] = [TicketStatus.New, TicketStatus.Processing];
 
@@ -101,16 +108,19 @@ function resolutionFor(status: TicketStatus | undefined, current: Date | null, a
 }
 
 // Changes the status, category and / or assignee (null = unassign); fields left out stay as
-// they are. `actorId` is the logged-in user: they are saved as the one who resolved it (also when
+// they are. `actor` is the logged-in user: they are saved as the one who resolved it (also when
 // it is assigned to someone else), and assigning the ticket to someone else notifies
 // them (a TicketAssigned notification); assigning it to yourself, or to whoever already has
 // it, doesn't. Reassigning or unassigning it removes the previous assignee's TicketAssigned
-// notifications for it. Throws TicketNotFoundError or AssigneeNotFoundError (unknown, deleted or not an
-// admin / agent).
+// notifications for it. Throws TicketNotFoundError, AssigneeNotFoundError (unknown, deleted or not an
+// admin / agent) or AssignmentLockedError (the assignee would change on a ticket that is Resolved
+// or Closed after this change; reopening and reassigning it together is fine). An admin assigning
+// a Resolved or Closed ticket to someone, without naming a status, reopens it instead. Sending the
+// current assignee is never an error: it changes nothing.
 export async function updateTicket(
   id: number,
-  { status, category, assignedToId }: UpdateTicketInput,
-  actorId: string,
+  { status: requestedStatus, category, assignedToId }: UpdateTicketInput,
+  { id: actorId, role }: { id: string; role?: string | null },
 ) {
   return prisma.$transaction(async (tx) => {
     if (assignedToId) {
@@ -125,17 +135,25 @@ export async function updateTicket(
     await tx.$queryRaw`SELECT 1 FROM ticket WHERE id = ${id} FOR UPDATE`;
     const ticket = await tx.ticket.findUnique({
       where: { id, deletedAt: null },
-      select: { resolvedAt: true, assignedToId: true },
+      select: { status: true, resolvedAt: true, assignedToId: true },
     });
     if (!ticket) throw new TicketNotFoundError();
-    if (assignedToId) {
+    const reassigning = assignedToId !== undefined && assignedToId !== ticket.assignedToId;
+    // The status read under the lock: a ticket closed at the same moment is seen as closed.
+    let status = requestedStatus;
+    if (reassigning && assignmentLockedStatuses.includes(status ?? ticket.status)) {
+      const reopens = role === Role.Admin && assignedToId !== null && status === undefined;
+      if (!reopens) throw new AssignmentLockedError();
+      status = TicketStatus.Open;
+    }
+    if (reassigning && assignedToId) {
       const assignee = await tx.user.findFirst({
         where: { AND: [{ id: assignedToId }, assignableUser] },
         select: { id: true },
       });
       if (!assignee) throw new AssigneeNotFoundError();
     }
-    if (assignedToId !== undefined && assignedToId !== ticket.assignedToId) {
+    if (reassigning) {
       await clearAssignmentNotifications(tx, id);
       if (assignedToId && assignedToId !== actorId) {
         await tx.notification.create({

@@ -5,7 +5,15 @@ const findUnique = mock();
 const update = mock();
 const findMany = mock(async () => []);
 const count = mock(async () => 0);
-const tx = { $queryRaw: mock(async () => []), ticket: { findUnique, update } };
+const findUser = mock();
+const createNotification = mock();
+const deleteNotifications = mock();
+const tx = {
+  $queryRaw: mock(async () => []),
+  ticket: { findUnique, update },
+  user: { findFirst: findUser },
+  notification: { create: createNotification, deleteMany: deleteNotifications },
+};
 mock.module("../../lib/db", () => ({
   prisma: {
     ticket: { findMany, count },
@@ -15,13 +23,25 @@ mock.module("../../lib/db", () => ({
 }));
 
 const { listTicketsQuerySchema } = await import("./tickets.schema");
-const { listTickets, restoreTicket, TicketNotFoundError, updateTicket } = await import(
-  "./tickets.service"
-);
+const {
+  AssigneeNotFoundError,
+  AssignmentLockedError,
+  listTickets,
+  restoreTicket,
+  TicketNotFoundError,
+  updateTicket,
+} = await import("./tickets.service");
+
+const admin = { id: "admin-id", role: "admin" };
+const agent = { id: "agent-id", role: "agent" };
 
 beforeEach(() => {
   findUnique.mockReset();
   update.mockReset();
+  findUser.mockReset();
+  findUser.mockResolvedValue({ id: "u-ben" });
+  createNotification.mockClear();
+  deleteNotifications.mockClear();
   findMany.mockClear();
   count.mockClear();
 });
@@ -104,8 +124,8 @@ describe("listTickets: assignee", () => {
 describe("updateTicket: who resolved it", () => {
   // What "admin-id" setting this status saves on a ticket assigned to Asha.
   async function saved(status: "Open" | "Resolved" | "Closed", resolvedAt: Date | null) {
-    findUnique.mockResolvedValue({ resolvedAt, assignedToId: "u-asha" });
-    await updateTicket(7, { status }, "admin-id");
+    findUnique.mockResolvedValue({ status: "Open", resolvedAt, assignedToId: "u-asha" });
+    await updateTicket(7, { status }, admin);
     return update.mock.calls[0]![0].data;
   }
 
@@ -124,5 +144,109 @@ describe("updateTicket: who resolved it", () => {
 
   test("opening it again clears it", async () => {
     expect(await saved("Open", new Date())).toMatchObject({ resolvedAt: null, resolvedById: null });
+  });
+});
+
+describe("updateTicket: assignee of a finished ticket", () => {
+  // A ticket with this status, assigned to Asha (or `assignedToId`).
+  function ticketIs(status: string, assignedToId: string | null = "u-asha") {
+    const resolvedAt = status === "Open" ? null : new Date();
+    findUnique.mockResolvedValue({ status, resolvedAt, assignedToId });
+  }
+
+  async function expectRefused(change: Parameters<typeof updateTicket>[1], actor = agent) {
+    await expect(updateTicket(7, change, actor)).rejects.toBeInstanceOf(AssignmentLockedError);
+    expect(update).not.toHaveBeenCalled();
+    expectNoNotificationChange();
+  }
+
+  function expectNoNotificationChange() {
+    expect(createNotification).not.toHaveBeenCalled();
+    expect(deleteNotifications).not.toHaveBeenCalled();
+  }
+
+  test.each(["Resolved", "Closed"])("assigning a %s ticket is refused", async (status) => {
+    ticketIs(status);
+    await expectRefused({ assignedToId: "u-ben" });
+  });
+
+  test("unassigning a Closed ticket is refused", async () => {
+    ticketIs("Closed");
+    await expectRefused({ assignedToId: null });
+  });
+
+  test("assigning a Closed ticket that has no assignee is refused", async () => {
+    ticketIs("Closed", null);
+    await expectRefused({ assignedToId: "u-ben" });
+  });
+
+  test.each([agent, admin])("closing and reassigning in one request is refused: $role", async (actor) => {
+    ticketIs("Open");
+    await expectRefused({ status: "Closed", assignedToId: "u-ben" }, actor);
+  });
+
+  test.each(["Resolved", "Closed"])("an admin assigning a %s ticket reopens it", async (status) => {
+    ticketIs(status);
+    await updateTicket(7, { assignedToId: "u-ben" }, admin);
+
+    expect(update.mock.calls[0]![0].data).toMatchObject({
+      status: "Open",
+      assignedToId: "u-ben",
+      resolvedAt: null,
+      resolvedById: null,
+    });
+    expect(createNotification.mock.calls[0]![0].data).toMatchObject({ userId: "u-ben", ticketId: 7 });
+  });
+
+  test("an admin can't unassign a Closed ticket either", async () => {
+    ticketIs("Closed");
+    await expectRefused({ assignedToId: null }, admin);
+  });
+
+  test("an admin assigning a Closed ticket to an unknown agent changes nothing", async () => {
+    ticketIs("Closed");
+    findUser.mockResolvedValue(null);
+    await expect(updateTicket(7, { assignedToId: "nobody" }, admin)).rejects.toBeInstanceOf(
+      AssigneeNotFoundError,
+    );
+    expect(update).not.toHaveBeenCalled();
+    expectNoNotificationChange();
+  });
+
+  test("an admin sending the current assignee doesn't reopen the ticket", async () => {
+    ticketIs("Closed");
+    await updateTicket(7, { assignedToId: "u-asha" }, admin);
+
+    expect(update.mock.calls[0]![0].data.status).toBeUndefined();
+    expect(update.mock.calls[0]![0].data).not.toHaveProperty("resolvedAt");
+    expectNoNotificationChange();
+  });
+
+  test("reopening and reassigning in one request works, and notifies the new assignee", async () => {
+    ticketIs("Closed");
+    await updateTicket(7, { status: "Open", assignedToId: "u-ben" }, agent);
+
+    expect(update.mock.calls[0]![0].data).toMatchObject({ status: "Open", assignedToId: "u-ben" });
+    expect(deleteNotifications).toHaveBeenCalledTimes(1);
+    expect(createNotification.mock.calls[0]![0].data).toMatchObject({ userId: "u-ben", ticketId: 7 });
+  });
+
+  // The AI agent too, although nobody can assign a ticket to it by hand.
+  test.each(["u-asha", "ai-agent", null])("sending the current assignee (%p) works", async (current) => {
+    ticketIs("Closed", current);
+    findUser.mockResolvedValue(null);
+    await updateTicket(7, { assignedToId: current }, agent);
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expectNoNotificationChange();
+  });
+
+  test("an Open ticket still can't go to an unknown agent", async () => {
+    ticketIs("Open");
+    findUser.mockResolvedValue(null);
+    await expect(
+      updateTicket(7, { assignedToId: "nobody" }, agent),
+    ).rejects.toBeInstanceOf(AssigneeNotFoundError);
+    expect(update).not.toHaveBeenCalled();
   });
 });
