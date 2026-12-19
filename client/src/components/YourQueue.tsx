@@ -129,7 +129,7 @@ function QueueRow({ ticket, waited }: { ticket: Ticket; waited: number }) {
       <div className="min-w-0 flex-1">
         <Link
           to={`/tickets/${ticket.id}`}
-          state={{ from: "/my-tickets" }}
+          state={{ from: ALL_MINE }}
           title={ticket.subject}
           className="block truncate font-semibold outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >

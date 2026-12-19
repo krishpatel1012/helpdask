@@ -50,7 +50,9 @@ export function TicketDetailPage() {
             </AlertDescription>
           </Alert>
         ) : (
-          <TicketView ticket={ticket} />
+          // Keyed: going straight to another ticket (e.g. from the bell) starts with an empty
+          // reply box, so a draft can't be sent to the wrong student.
+          <TicketView key={ticket.id} ticket={ticket} />
         )}
       </div>
     </div>

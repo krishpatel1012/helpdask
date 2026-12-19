@@ -124,6 +124,44 @@ describe("NotificationBell", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the list when a later refresh fails", async () => {
+    const get = mockNotifications([unread], 1);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <NotificationBell />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await openBell("Notifications, 1 unread");
+    await screen.findByRole("button", { name: /#12 Refund for course/ });
+
+    get.mockRejectedValue(httpError(500));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["notifications"] }));
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["notifications"])?.status).toBe("error"),
+    );
+    expect(screen.getByRole("button", { name: /#12 Refund for course/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load notifications/)).not.toBeInTheDocument();
+  });
+
+  it("drops the message about one notification when Mark all as read works", async () => {
+    mockNotifications([unread], 1);
+    const post = vi.spyOn(api, "post").mockRejectedValueOnce(httpError(500));
+    renderBell();
+    await openBell("Notifications, 1 unread");
+    fireEvent.click(await screen.findByRole("button", { name: /#12 Refund for course/ }));
+    await screen.findByText("Could not mark it as read. Please try again.");
+
+    post.mockResolvedValue({ data: "" } as AxiosResponse);
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/notifications/read-all"));
+    await waitFor(() => expect(screen.queryByText(/Could not mark/)).not.toBeInTheDocument());
+  });
+
   it("marks a notification read and opens its ticket when clicked", async () => {
     mockNotifications([unread], 1);
     const post = vi.spyOn(api, "post").mockResolvedValue({ data: "" } as AxiosResponse);
