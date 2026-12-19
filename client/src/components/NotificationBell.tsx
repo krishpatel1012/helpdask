@@ -67,6 +67,7 @@ export function NotificationBell({ className }: { className?: string }) {
   }
 
   async function openNotification(notification: Notification) {
+    markAll.reset();
     if (!notification.readAt) {
       try {
         await markRead.mutateAsync(notification.id);
@@ -111,7 +112,10 @@ export function NotificationBell({ className }: { className?: string }) {
             variant="ghost"
             size="xs"
             disabled={unread === 0 || markAll.isPending}
-            onClick={() => markAll.mutate()}
+            onClick={() => {
+              markRead.reset();
+              markAll.mutate();
+            }}
           >
             Mark all as read
           </Button>
@@ -137,7 +141,8 @@ export function NotificationBell({ className }: { className?: string }) {
               </li>
             ))}
           </ul>
-        ) : isError ? (
+        ) : isError && (!data || sessionEnded) ? (
+          // After a failed refresh the list already loaded stays; the next one may work.
           <div className="p-2">
             <Alert variant="destructive">
               <CircleAlert />

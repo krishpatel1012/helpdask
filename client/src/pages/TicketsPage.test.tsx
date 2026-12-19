@@ -728,14 +728,24 @@ describe("TicketsPage", () => {
       await lastCalledWith(get, { sortBy: "subject", sortOrder: "asc", subject: "refund", page: 1 });
     });
 
-    it("says when a page is past the end, and lets the user go back", async () => {
-      const get = mockTickets([], 45);
-      renderTicketsPage("/tickets?page=9");
+    it.each([
+      { total: 45, lastPage: 3 },
+      // E.g. the only ticket on page 2 was resolved.
+      { total: 20, lastPage: 1 },
+    ])("goes to page $lastPage of $total tickets when past the end, keeping the filters", async ({
+      total,
+      lastPage,
+    }) => {
+      const get = vi.spyOn(api, "get").mockImplementation(async (_url, config) => {
+        const { page } = config?.params as { page: number };
+        const tickets = page > lastPage ? [] : [newest];
+        return { data: { tickets, total } } as AxiosResponse<TicketPage>;
+      });
+      renderTicketsPage("/tickets?status=Open&page=9");
 
-      expect(await screen.findByText("No tickets on this page.")).toBeInTheDocument();
-      expect(pager().getByText("Page 9 of 3")).toBeInTheDocument();
-      fireEvent.click(pager().getByRole("button", { name: "Last page" }));
-      await lastCalledWith(get, { page: 3 });
+      expect(await screen.findByText(newest.subject)).toBeInTheDocument();
+      expect(pager().getByText(`Page ${lastPage} of ${lastPage}`)).toBeInTheDocument();
+      await lastCalledWith(get, { status: "Open", page: lastPage });
     });
 
     it("ignores an invalid page or page size in the URL", async () => {

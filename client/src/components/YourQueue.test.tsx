@@ -1,5 +1,6 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
+import { Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
 import { type Ticket, TicketCategory, type TicketPage, TicketStatus } from "../lib/tickets";
@@ -73,6 +74,28 @@ describe("YourQueue", () => {
       "href",
       "/my-tickets?status=Open&sortBy=createdAt&sortOrder=asc",
     );
+  });
+
+  it("makes Back to tickets return to my open tickets", async () => {
+    // Shows the link state the detail page receives.
+    function DetailStub() {
+      const { state } = useLocation();
+      return <p>from: {String(state?.from)}</p>;
+    }
+    mockTickets([waiting]);
+    renderWithQueryClient(
+      <Routes>
+        <Route path="/" element={<YourQueue />} />
+        <Route path="/tickets/:id" element={<DetailStub />} />
+      </Routes>,
+      { route: "/" },
+    );
+
+    fireEvent.click(await screen.findByRole("link", { name: waiting.subject }));
+
+    expect(
+      await screen.findByText("from: /my-tickets?status=Open&sortBy=createdAt&sortOrder=asc"),
+    ).toBeInTheDocument();
   });
 
   it("points to the open tickets when nothing is assigned to me", async () => {

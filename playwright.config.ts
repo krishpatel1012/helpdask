@@ -55,8 +55,9 @@ export default defineConfig({
       cwd: "server",
       // Playwright defaults NODE_ENV to "test", which relaxes some Better Auth checks.
       // AUTO_RESOLVE off: server/.env may turn it on, which would hide new tickets and call
-      // the real AI.
-      env: { ...testEnv, NODE_ENV: "development", AUTO_RESOLVE: "off" },
+      // the real AI. GROQ_API_KEY blank for the same reason: Bun would load it from server/.env,
+      // and each email without a category would then be classified on the free quota.
+      env: { ...testEnv, NODE_ENV: "development", AUTO_RESOLVE: "off", GROQ_API_KEY: "" },
       url: `${apiUrl}/api/health`,
       reuseExistingServer: false,
     },

@@ -64,7 +64,7 @@ export function Navbar() {
           <SidebarLink to="/tickets" icon={Inbox} count={stats?.openTickets}>
             Tickets
           </SidebarLink>
-          <SidebarLink to="/my-tickets" icon={UserCheck} count={stats?.myOpenTickets}>
+          <SidebarLink to="/my-tickets?status=Open" icon={UserCheck} count={stats?.myOpenTickets}>
             My tickets
           </SidebarLink>
           {user?.role === Role.Admin && (

@@ -23,7 +23,7 @@ import {
   CircleAlert,
   X,
 } from "lucide-react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 import { DebouncedInput } from "@/components/DebouncedInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -190,9 +190,11 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
   const columnFilters = toColumnFilters(listParams);
   const pagination = toPaginationState(listParams);
   const { data, isFetching, isError, isPlaceholderData } = useQuery(ticketsQuery(listParams));
+  // Past the last page, e.g. after resolving the only ticket on it, or an old link.
+  const pastEnd = data !== undefined && data.tickets.length === 0 && data.total > 0;
   // While a new list loads, the previous one stays on screen. Not an empty one: "No tickets ..."
   // would then be said about the new filters, so that shows the loading rows instead.
-  const shown = isPlaceholderData && data?.total === 0 ? undefined : data;
+  const shown = pastEnd || (isPlaceholderData && data?.total === 0) ? undefined : data;
   const tickets = shown?.tickets;
   const total = shown?.total;
 
@@ -300,9 +302,19 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
     );
   }
 
+  // The same list on its last page.
+  function lastPageSearch(total: number) {
+    const params = new URLSearchParams(searchParams);
+    const lastPage = Math.ceil(total / listParams.pageSize);
+    if (lastPage > 1) params.set("page", String(lastPage));
+    else params.delete("page");
+    return `?${params}`;
+  }
 
   return (
     <div>
+      {/* Only on a fresh answer: an old cached one may have fewer tickets than there are now. */}
+      {pastEnd && !isFetching && !isError && <Navigate to={lastPageSearch(data.total)} replace />}
       <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
 
       <search aria-label="Filter tickets" className="mt-6 flex flex-wrap items-center gap-2">
@@ -411,19 +423,7 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
                         ))}
                       </TableRow>
                     ))
-                  : tickets.length === 0
-                    ? // Only after the last page, e.g. an old link or fewer tickets than before.
-                      [
-                        <TableRow key="empty">
-                          <TableCell
-                            colSpan={table.getAllLeafColumns().length}
-                            className="text-muted-foreground"
-                          >
-                            No tickets on this page.
-                          </TableCell>
-                        </TableRow>,
-                      ]
-                    : table.getRowModel().rows.map((row) => (
+                  : table.getRowModel().rows.map((row) => (
                       <TableRow key={row.id}>
                         {row.getAllCells().map((cell) => (
                           <TableCell

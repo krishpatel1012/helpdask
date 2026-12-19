@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
-import { Route, Routes } from "react-router";
+import { Link, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
 import { Role } from "../lib/role";
@@ -448,6 +448,33 @@ describe("TicketDetailPage", () => {
       expect(selectFor("Status")).toHaveTextContent("Open");
       expect(screen.queryByRole("button", { name: "Send and resolve" })).toBeNull();
     });
+  });
+
+  it("starts with an empty reply box on another ticket, also one that is already loaded", async () => {
+    const other = { ...ticket, id: 8, subject: "Cannot log in" };
+    vi.spyOn(api, "get").mockImplementation(async (url: string) => {
+      if (url === "/tickets/assignees") return { data: { assignees: [] } } as AxiosResponse;
+      return { data: { ticket: url === "/tickets/8" ? other : ticket } } as AxiosResponse;
+    });
+    renderWithQueryClient(
+      <>
+        <Link to="/tickets/7">Go to 7</Link>
+        <Link to="/tickets/8">Go to 8</Link>
+        <Routes>
+          <Route path="/tickets/:id" element={<TicketDetailPage />} />
+        </Routes>
+      </>,
+      { route: "/tickets/8" },
+    );
+    await screen.findByRole("heading", { level: 1, name: other.subject });
+    fireEvent.click(screen.getByRole("link", { name: "Go to 7" }));
+    await screen.findByRole("heading", { level: 1, name: ticket.subject });
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Only for 7" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "Go to 8" }));
+
+    await screen.findByRole("heading", { level: 1, name: other.subject });
+    expect(screen.getByLabelText("Your reply")).toHaveValue("");
   });
 
   it("shows when the ticket was received", async () => {
