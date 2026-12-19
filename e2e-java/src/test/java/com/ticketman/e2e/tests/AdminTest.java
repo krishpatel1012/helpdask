@@ -60,4 +60,35 @@ public class AdminTest extends BaseTest {
     steps.reload();
     users.checkListed(agent);
   }
+
+  @Test(priority = 4, description = "TC_ADM_10 Admin deletes a ticket and restores it")
+  @Feature("Delete tickets")
+  @Story("Delete and restore")
+  @Severity(SeverityLevel.CRITICAL)
+  @Description(
+      "A deleted ticket leaves the list and Total tickets; restoring it brings both back, with its status.")
+  public void deleteAndRestoreTicket() {
+    Api.Ticket created = api.createTicket("Delete and restore me");
+    Api.Ticket other = api.createTicket("Leave me alone");
+    api.setStatus(created, "Resolved");
+    login.signInAs(Config.ADMIN);
+    int total = home.readTeamNumber("Total tickets");
+
+    ticket.open(created);
+    ticket.delete();
+    tickets.checkShown("Tickets");
+    tickets.checkListed(other.subject(), "Open");
+    tickets.checkNotListed(created.subject());
+    sidebar.open("Dashboard");
+    home.checkTeamNumber("Total tickets", total - 1);
+
+    sidebar.open("Deleted tickets");
+    deletedTickets.checkListed(created);
+    deletedTickets.restore(created);
+    sidebar.open("Tickets");
+    tickets.checkShown("Tickets");
+    tickets.checkListed(created.subject(), "Resolved");
+    sidebar.open("Dashboard");
+    home.checkTeamNumber("Total tickets", total);
+  }
 }

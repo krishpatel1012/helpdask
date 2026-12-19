@@ -708,6 +708,73 @@ test.describe("deleting tickets", () => {
     expect((await adminApi.delete(url)).status()).toBe(404);
   });
 
+  test("an admin restores a deleted ticket; it is back in the list and the numbers", async ({
+    page,
+    context,
+    request,
+    adminApi,
+  }) => {
+    const total = async () => (await (await adminApi.get("/api/dashboard")).json()).totalTickets;
+    const { id, subject } = await createTicket(request, { subject: `Restore me ${Date.now()}` });
+    const before = await total();
+    await adminApi.patch(`/api/tickets/${id}`, { data: { status: "Closed" } });
+    await adminApi.delete(`/api/tickets/${id}`);
+    expect(await total()).toBe(before - 1);
+
+    const deleted = await (await adminApi.get("/api/tickets/deleted")).json();
+    expect(deleted.tickets[0].id).toBe(id);
+    // Fails when a new field is exposed, so that it gets reviewed.
+    expect(Object.keys(deleted.tickets[0]).sort()).toEqual([
+      "category",
+      "createdAt",
+      "deletedAt",
+      "id",
+      "status",
+      "studentEmail",
+      "studentName",
+      "subject",
+    ]);
+
+    await signInByApi(context.request, admin);
+    await page.goto("/deleted-tickets");
+    await page.getByRole("button", { name: `Restore ticket #${id}`, exact: true }).click();
+    await expect(page.getByText(subject)).toHaveCount(0);
+
+    await page.goto("/tickets");
+    await expect(page.getByRole("link", { name: subject })).toBeVisible();
+    expect(await total()).toBe(before);
+    expect((await (await adminApi.get(`/api/tickets/${id}`)).json()).ticket.status).toBe("Closed");
+    // Not deleted any more.
+    expect((await adminApi.post(`/api/tickets/${id}/restore`)).status()).toBe(404);
+  });
+
+  test("only admins see and restore deleted tickets", async ({
+    page,
+    context,
+    request,
+    newApi,
+    agent,
+    adminApi,
+  }) => {
+    const { id } = await createTicket(request);
+    await adminApi.delete(`/api/tickets/${id}`);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+
+    for (const [api, status] of [[agentApi, 403], [request, 401]] as const) {
+      expect((await api.get("/api/tickets/deleted")).status()).toBe(status);
+      expect((await api.post(`/api/tickets/${id}/restore`)).status()).toBe(status);
+    }
+    expect((await adminApi.get(`/api/tickets/${id}`)).status()).toBe(404);
+    expect((await adminApi.get("/api/tickets/deleted?page=0")).status()).toBe(400);
+    expect((await adminApi.post("/api/tickets/abc/restore")).status()).toBe(404);
+
+    await signInByApi(context.request, agent);
+    await page.goto("/deleted-tickets");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("link", { name: "Deleted tickets" })).toHaveCount(0);
+  });
+
   test("agents get 403 and logged-out visitors 401; an unknown or invalid id is 404", async ({
     request,
     newApi,

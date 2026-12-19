@@ -102,6 +102,23 @@ public final class TicketPage {
     page.route(path + "/replies/polish", route -> fulfill(route, 200, "body", polishedReply));
   }
 
+  /** Deletes the ticket (admins only); the page then returns to the list. */
+  public void delete() {
+    steps.click("Delete ticket", button("Delete ticket"));
+    Locator dialog =
+        page.getByRole(AriaRole.ALERTDIALOG, new Page.GetByRoleOptions().setName("Delete ticket?"));
+    steps.click(
+        "Delete in the dialog",
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Delete")));
+    steps.check("the ticket list is shown", () -> assertThat(page).hasURL("/tickets"));
+  }
+
+  public void checkCannotDelete() {
+    steps.check(
+        "there is no Delete ticket button",
+        () -> assertThat(button("Delete ticket")).hasCount(0));
+  }
+
   public void summarize() {
     steps.click("Summarize", button("Summarize"));
   }

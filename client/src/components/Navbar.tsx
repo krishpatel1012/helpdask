@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Inbox, LayoutDashboard, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { Inbox, LayoutDashboard, Trash2, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -67,9 +67,14 @@ export function Navbar() {
             My tickets
           </SidebarLink>
           {user?.role === Role.Admin && (
-            <SidebarLink to="/users" icon={Users}>
-              Users
-            </SidebarLink>
+            <>
+              <SidebarLink to="/users" icon={Users}>
+                Users
+              </SidebarLink>
+              <SidebarLink to="/deleted-tickets" icon={Trash2}>
+                Deleted tickets
+              </SidebarLink>
+            </>
           )}
         </div>
 

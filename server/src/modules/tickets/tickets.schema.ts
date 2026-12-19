@@ -60,6 +60,14 @@ export const listTicketsQuerySchema = z.object({
 
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
 
+// GET /api/tickets/deleted?page=2&pageSize=20: no filters or sort, the last deleted first.
+export const listDeletedTicketsQuerySchema = listTicketsQuerySchema.pick({
+  page: true,
+  pageSize: true,
+});
+
+export type ListDeletedTicketsQuery = z.infer<typeof listDeletedTicketsQuerySchema>;
+
 // PATCH /api/tickets/:id { status?, category?, assignedToId? }: changes any of these; at least
 // one must be given. category null = None (Uncategorized). assignedToId is a user id from
 // GET /api/tickets/assignees, or null to unassign.

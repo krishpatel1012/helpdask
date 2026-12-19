@@ -61,4 +61,21 @@ public class AgentTest extends BaseTest {
     home.checkShown(api.demoAgent().name());
     users.checkApiRefused();
   }
+
+  @Test(priority = 4, description = "TC_ACC_04 Agent can't delete or restore tickets")
+  @Feature("Access control")
+  @Story("Deleting tickets is for admins")
+  @Severity(SeverityLevel.BLOCKER)
+  @Description(
+      "No button, no link, /deleted-tickets goes to the home page, and the API answers 403.")
+  public void cannotDeleteTickets() {
+    Api.Ticket created = api.createTicketForAgent("Agents can't delete me");
+    login.signInAs(api.demoAgent());
+    sidebar.checkNoLink("Deleted tickets");
+    ticket.open(created);
+    ticket.checkCannotDelete();
+    steps.goTo("/deleted-tickets");
+    home.checkShown(api.demoAgent().name());
+    deletedTickets.checkApiRefused(created);
+  }
 }

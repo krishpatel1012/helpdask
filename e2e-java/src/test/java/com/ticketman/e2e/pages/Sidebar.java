@@ -20,7 +20,7 @@ public final class Sidebar {
     this.page = steps.page();
   }
 
-  /** @param name Dashboard, Tickets, My tickets or Users */
+  /** @param name Dashboard, Tickets, My tickets, Users or Deleted tickets */
   public void open(String name) {
     steps.click(name + " in the sidebar", link(name));
   }
