@@ -17,7 +17,7 @@
     --color-status-pending: var(--status-pending);
     /* Tint behind the student's own messages in a thread. */
     --color-student: var(--student);
-    /* Deep ink brand panel (login), the same in light and dark mode. */
+    /* Deep ink login page, the same in light and dark mode. */
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
     --font-sans: 'Figtree Variable', system-ui, sans-serif;
@@ -154,6 +154,15 @@
     --sidebar-ring: #f2c14e;
     --sidebar-muted: #a7a3d0;
     --sidebar-marker: #f2c14e;
+}
+
+/* Cuts two round notches out of a box, like the ends of a ticket's tear line. Set their centres
+   with --notch-a and --notch-b (x y, e.g. 0% 100%). */
+@utility ticket-notch {
+  mask-image:
+    radial-gradient(circle at var(--notch-a), transparent 1rem, black calc(1rem + 1px)),
+    radial-gradient(circle at var(--notch-b), transparent 1rem, black calc(1rem + 1px));
+  mask-composite: intersect;
 }
 
 @layer base {
