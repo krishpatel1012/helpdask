@@ -142,11 +142,13 @@ test.describe("form validation", () => {
     });
   }
 
-  test("email error appears on blur and clears once the email is valid", async ({ page }) => {
-    const { email } = loginForm(page);
+  test("email error appears on submit, not on blur, and clears once the email is valid", async ({ page }) => {
+    const { email, submit } = loginForm(page);
     await email.fill("user@");
     await expect(page.getByText("Enter a valid email address.")).toBeHidden();
     await email.blur();
+    await expect(page.getByText("Enter a valid email address.")).toBeHidden();
+    await submit.click();
     await expect(page.getByText("Enter a valid email address.")).toBeVisible();
 
     await email.fill("user@example.com");
