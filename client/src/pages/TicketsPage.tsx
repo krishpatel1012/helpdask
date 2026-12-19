@@ -46,14 +46,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  assigneesQuery,
   DEFAULT_PAGE_SIZE,
   DEFAULT_TICKET_SORT,
   PAGE_SIZE_OPTIONS,
   parseTicketListParams,
   TICKET_CATEGORY_LABELS,
   TICKET_FILTER_PARAMS,
+  TICKET_LINK_FILTERS,
   type Ticket,
   type TicketFilterParam,
+  type TicketLinkFilter,
   type TicketListParams,
   TicketCategory,
   ticketsQuery,
@@ -180,14 +183,18 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
   const [searchParams, setSearchParams] = useSearchParams();
   const listParams: TicketListParams = {
     ...parseTicketListParams(searchParams),
-    ...(assignedToMe && { assignedTo: "me" as const }),
+    // My tickets are always your own, whatever assignee the URL names.
+    ...(assignedToMe && { assignedTo: "me" as const, assignee: undefined }),
   };
   const sorting = toSortingState(listParams);
   const columnFilters = toColumnFilters(listParams);
   const pagination = toPaginationState(listParams);
-  const { data, isPending, isFetching, isError } = useQuery(ticketsQuery(listParams));
-  const tickets = data?.tickets;
-  const total = data?.total;
+  const { data, isFetching, isError, isPlaceholderData } = useQuery(ticketsQuery(listParams));
+  // While a new list loads, the previous one stays on screen. Not an empty one: "No tickets ..."
+  // would then be said about the new filters, so that shows the loading rows instead.
+  const shown = isPlaceholderData && data?.total === 0 ? undefined : data;
+  const tickets = shown?.tickets;
+  const total = shown?.total;
 
   function onSortingChange(updater: Updater<SortingState>) {
     const [next] = functionalUpdate(updater, sorting);
@@ -266,13 +273,14 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
   const senderColumn = table.getColumn("studentEmail");
   const categoryColumn = table.getColumn("category");
   const statusColumn = table.getColumn("status");
-  const filtered = columnFilters.length > 0 || listParams.resolvedBy !== undefined;
+  const filtered =
+    columnFilters.length > 0 || TICKET_LINK_FILTERS.some((param) => listParams[param]);
 
-  // Removes the "Resolved automatically" filter (it has no column), back to page 1.
-  function clearResolvedBy() {
+  // Removes a filter that has no column, e.g. "Resolved automatically", back to page 1.
+  function removeLinkFilter(param: TicketLinkFilter) {
     setSearchParams(
       (params) => {
-        params.delete("resolvedBy");
+        params.delete(param);
         params.delete("page");
         return params;
       },
@@ -284,7 +292,7 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
   function clearFilters() {
     setSearchParams(
       (params) => {
-        for (const param of [...TICKET_FILTER_PARAMS, "resolvedBy"]) params.delete(param);
+        for (const param of [...TICKET_FILTER_PARAMS, ...TICKET_LINK_FILTERS]) params.delete(param);
         params.delete("page");
         return params;
       },
@@ -329,15 +337,16 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
           onChange={(value) => statusColumn?.setFilterValue(value ?? undefined)}
         />
         {listParams.resolvedBy === "ai" && (
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label="Remove filter: Resolved automatically"
-            onClick={clearResolvedBy}
-          >
-            Resolved automatically
-            <X aria-hidden />
-          </Button>
+          <LinkFilterButton
+            label="Resolved automatically"
+            onRemove={() => removeLinkFilter("resolvedBy")}
+          />
+        )}
+        {listParams.assignee && (
+          <AssigneeFilterButton
+            assignee={listParams.assignee}
+            onRemove={() => removeLinkFilter("assignee")}
+          />
         )}
         {filtered && (
           <Button variant="ghost" size="sm" onClick={clearFilters}>
@@ -354,16 +363,10 @@ export function TicketsPage({ title = "Tickets", assignedToMe = false }: Tickets
             <AlertDescription>Could not load the tickets. Please try again.</AlertDescription>
           </Alert>
         ) : total === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {filtered
-              ? "No tickets match these filters."
-              : assignedToMe
-                ? "No tickets assigned to you yet."
-                : "No tickets yet."}
-          </p>
+          <EmptyMessage params={listParams} filtered={filtered} />
         ) : (
           <div className="overflow-hidden rounded-xl border bg-card">
-            <Table aria-label={title} aria-busy={isPending} className="tabular-nums">
+            <Table aria-label={title} aria-busy={tickets === undefined} className="tabular-nums">
               <TableHeader>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <TableRow key={headerGroup.id}>
@@ -457,6 +460,72 @@ function SubjectLink({ ticket }: { ticket: Ticket }) {
     >
       {ticket.subject}
     </Link>
+  );
+}
+
+// A filter that has no column, in the filter bar: click it to remove the filter.
+function LinkFilterButton({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      // A long name is cut off, so that the button fits the page.
+      className="max-w-full sm:max-w-sm"
+      title={label}
+      aria-label={`Remove filter: ${label}`}
+      onClick={onRemove}
+    >
+      <span className="truncate">{label}</span>
+      <X aria-hidden />
+    </Button>
+  );
+}
+
+// The name of the user an ?assignee= filter points to; undefined while loading, for "none" and
+// for an id that is not in the team, or when the names could not be loaded.
+function useAssigneeName(assignee: string | undefined) {
+  const enabled = assignee !== undefined && assignee !== "none";
+  const { data, isPending, isError } = useQuery({ ...assigneesQuery, enabled });
+  return {
+    name: data?.find(({ id }) => id === assignee)?.name,
+    isLoading: enabled && isPending,
+    // Not loaded at all: the id may well be in the team.
+    isUnavailable: isError && data === undefined,
+  };
+}
+
+// Why the list is empty. When only a person (and maybe a status) is chosen it says that they
+// have no tickets, e.g. "No open tickets assigned to Priya."
+function EmptyMessage({ params, filtered }: { params: TicketListParams; filtered: boolean }) {
+  const { assignee, assignedTo, status, subject, sender, category, resolvedBy } = params;
+  const { name, isLoading } = useAssigneeName(assignee);
+  const tickets = status ? `${status.toLowerCase()} tickets` : "tickets";
+
+  let message: string;
+  if (!filtered) {
+    message = assignedTo ? "No tickets assigned to you yet." : "No tickets yet.";
+  } else if (subject || sender || category || resolvedBy || !(assignee || assignedTo)) {
+    message = "No tickets match these filters.";
+  } else if (assignee === "none") {
+    message = `No unassigned ${tickets}.`;
+  } else if (isLoading) {
+    return <Skeleton role="status" aria-label="Loading the agent's name" className="h-5 w-64" />;
+  } else {
+    message = `No ${tickets} assigned to ${assignedTo ? "you" : (name ?? "this agent")}.`;
+  }
+  return <p className="text-sm wrap-break-word text-muted-foreground">{message}</p>;
+}
+
+// The ?assignee= filter: "Unassigned" for "none", else the name of the user with this id.
+function AssigneeFilterButton({ assignee, onRemove }: { assignee: string; onRemove: () => void }) {
+  const { name, isLoading, isUnavailable } = useAssigneeName(assignee);
+  const shownName =
+    name ?? (isLoading ? "…" : isUnavailable ? "name unavailable" : "Unknown agent");
+  return (
+    <LinkFilterButton
+      label={assignee === "none" ? "Unassigned" : `Assigned to: ${shownName}`}
+      onRemove={onRemove}
+    />
   );
 }
 

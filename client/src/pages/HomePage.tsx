@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { DashboardStats } from "../components/DashboardStats";
+import { TeamWorkload } from "../components/TeamWorkload";
 import { TicketsPerDayChart } from "../components/TicketsPerDayChart";
 import { YourQueue } from "../components/YourQueue";
 import { authClient } from "../lib/auth-client";
 import { dashboardQuery } from "../lib/dashboard";
+import { Role } from "../lib/role";
 
 // "Good morning" before noon, "Good afternoon" until 6 pm, then "Good evening" (local time).
 export function greeting(hour: number) {
@@ -50,6 +52,13 @@ export function HomePage() {
       <div className="mt-6">
         <TicketsPerDayChart />
       </div>
+
+      {/* Admins only; the API refuses agents too. */}
+      {session?.user.role === Role.Admin && (
+        <div className="mt-6">
+          <TeamWorkload />
+        </div>
+      )}
     </div>
   );
 }

@@ -32,7 +32,7 @@ export const ticketsRouter = Router();
 
 ticketsRouter.use(requireAuth);
 
-// GET /api/tickets?subject=&sender=&category=&status=&resolvedBy=&assignedTo=&sortBy=&sortOrder=&page=&pageSize=:
+// GET /api/tickets?subject=&sender=&category=&status=&resolvedBy=&assignedTo=&assignee=&sortBy=&sortOrder=&page=&pageSize=:
 // one page of tickets, filtered and sorted by the database, plus the total number that match
 // (first 20, newest first by default).
 ticketsRouter.get("/", async (req, res) => {

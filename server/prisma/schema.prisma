@@ -22,7 +22,9 @@ model User {
   sessions        Session[]
   accounts        Account[]
   // Tickets this admin or agent is assigned to handle.
-  assignedTickets Ticket[]
+  assignedTickets Ticket[]  @relation("TicketsAssigned")
+  // Tickets this user (or the AI agent) resolved, whoever they are assigned to.
+  resolvedTickets Ticket[]  @relation("TicketsResolved")
   // Replies this admin or agent wrote on tickets.
   replies         Reply[]
   // Notifications this user sees, and the ones their actions caused (e.g. assigning a ticket).
@@ -128,7 +130,7 @@ model Ticket {
   // The admin or agent handling the ticket; null = Unassigned. Cleared when the user is
   // deleted (soft delete in users.service.ts; SetNull for a real delete).
   assignedToId String?
-  assignedTo   User?           @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedTo   User?           @relation("TicketsAssigned", fields: [assignedToId], references: [id], onDelete: SetNull)
   // Answers from admins and agents, oldest first on the detail page.
   replies      Reply[]
   notifications Notification[]
@@ -137,6 +139,10 @@ model Ticket {
   // When the ticket first became Resolved or Closed (by the AI or an agent); cleared when it
   // goes back to Open. Used for the dashboard's average resolution time.
   resolvedAt   DateTime?
+  // Who did that: not always the assignee. Set and cleared together with resolvedAt; null with a
+  // resolvedAt for tickets resolved before this was saved. Used for the team workload.
+  resolvedById String?
+  resolvedBy   User?           @relation("TicketsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
   // Set when an admin deletes the ticket (soft delete): the row and its replies stay, but every
   // ticket query must filter deletedAt: null, so it is in no list, count or chart.
   deletedAt    DateTime?

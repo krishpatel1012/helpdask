@@ -461,6 +461,164 @@ describe("TicketsPage", () => {
       expect(subjectFilter()).toHaveValue("");
     });
 
+    describe("assignee", () => {
+      // Lists `newest`, and answers the request for the names with Asha.
+      function mockWithAssignees() {
+        return vi.spyOn(api, "get").mockImplementation(
+          async (url) =>
+            ({
+              data:
+                url === "/tickets/assignees"
+                  ? { assignees: [{ id: "u-asha", name: "Asha Verma" }] }
+                  : { tickets: [newest], total: 1 },
+            }) as AxiosResponse,
+        );
+      }
+
+      it("shows whose tickets are listed, and removes only that filter, back to page 1", async () => {
+        const get = mockWithAssignees();
+        renderTicketsPage("/tickets?assignee=u-asha&status=Open&page=2");
+
+        const button = await screen.findByRole("button", {
+          name: "Remove filter: Assigned to: Asha Verma",
+        });
+        expect(button).toHaveTextContent("Assigned to: Asha Verma");
+        expect(get).toHaveBeenCalledWith(
+          ...calledWith({ assignee: "u-asha", status: "Open", page: 2 }),
+        );
+
+        fireEvent.click(button);
+        await waitFor(() =>
+          expect(get).toHaveBeenLastCalledWith(...calledWith({ status: "Open" })),
+        );
+        expect(screen.queryByRole("button", { name: /Assigned to/ })).not.toBeInTheDocument();
+      });
+
+      it("shows Unassigned for none, without asking for the names", async () => {
+        const get = mockWithAssignees();
+        renderTicketsPage("/tickets?assignee=none");
+        await screen.findByText(newest.subject);
+
+        expect(
+          screen.getByRole("button", { name: "Remove filter: Unassigned" }),
+        ).toBeInTheDocument();
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(get).toHaveBeenCalledWith(...calledWith({ assignee: "none" }));
+      });
+
+      it("says Unknown agent for an id that is not in the team", async () => {
+        mockWithAssignees();
+        renderTicketsPage("/tickets?assignee=u-gone");
+
+        expect(
+          await screen.findByRole("button", { name: "Remove filter: Assigned to: Unknown agent" }),
+        ).toBeInTheDocument();
+      });
+
+      it("is removed by Clear filters", async () => {
+        const get = mockWithAssignees();
+        renderTicketsPage("/tickets?assignee=none&subject=video");
+        await screen.findByText(newest.subject);
+
+        fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+        await waitFor(() => expect(get).toHaveBeenLastCalledWith(...calledWith({})));
+      });
+
+      it.each([
+        ["/tickets?assignee=u-asha", "No tickets assigned to Asha Verma."],
+        ["/tickets?assignee=u-asha&status=Open", "No open tickets assigned to Asha Verma."],
+        ["/tickets?assignee=u-gone", "No tickets assigned to this agent."],
+        ["/tickets?assignee=none&status=Open", "No unassigned open tickets."],
+        ["/tickets?assignee=u-asha&subject=video", "No tickets match these filters."],
+        ["/my-tickets?status=Open", "No open tickets assigned to you."],
+      ])("says why the list is empty: %s", async (route, message) => {
+        vi.spyOn(api, "get").mockImplementation(
+          async (url) =>
+            ({
+              data:
+                url === "/tickets/assignees"
+                  ? { assignees: [{ id: "u-asha", name: "Asha Verma" }] }
+                  : { tickets: [], total: 0 },
+            }) as AxiosResponse,
+        );
+        renderWithQueryClient(<TicketsPage assignedToMe={route.startsWith("/my-tickets")} />, {
+          route,
+        });
+
+        expect(await screen.findByText(message)).toBeInTheDocument();
+      });
+
+      // An empty list for Asha; `names` answers the request for the names.
+      function mockEmptyList(names: () => Promise<unknown>) {
+        return vi.spyOn(api, "get").mockImplementation(
+          async (url) =>
+            ({
+              data: url === "/tickets/assignees" ? await names() : { tickets: [], total: 0 },
+            }) as AxiosResponse,
+        );
+      }
+
+      it("shows loading rows, not an empty message, while the next list loads", async () => {
+        const get = mockEmptyList(async () => ({ assignees: [] }));
+        renderTicketsPage("/tickets?assignee=none");
+        await screen.findByText("No unassigned tickets.");
+
+        get.mockReturnValue(new Promise(() => {}));
+        fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+
+        expect(await screen.findByRole("table")).toHaveAttribute("aria-busy", "true");
+        expect(screen.queryByText(/^No .*tickets/)).not.toBeInTheDocument();
+      });
+
+      it("waits for the name before saying whose list is empty", async () => {
+        let answer = (_: unknown) => {};
+        mockEmptyList(() => new Promise((resolve) => (answer = resolve)));
+        renderTicketsPage("/tickets?assignee=u-asha");
+
+        await screen.findByRole("status", { name: "Loading the agent's name" });
+        expect(screen.queryByText(/this agent/)).not.toBeInTheDocument();
+
+        answer({ assignees: [{ id: "u-asha", name: "Asha Verma" }] });
+        expect(await screen.findByText("No tickets assigned to Asha Verma.")).toBeInTheDocument();
+      });
+
+      it("does not call someone unknown when the names can't be loaded", async () => {
+        mockEmptyList(() => Promise.reject(new Error("Network Error")));
+        renderTicketsPage("/tickets?assignee=u-asha");
+
+        expect(
+          await screen.findByRole("button", {
+            name: "Remove filter: Assigned to: name unavailable",
+          }),
+        ).toBeInTheDocument();
+        expect(
+          await screen.findByText("No tickets assigned to this agent."),
+        ).toBeInTheDocument();
+      });
+
+      it("cuts a long name off, with the full name as its title", async () => {
+        const name = "Maximiliana ".repeat(8).trim();
+        mockEmptyList(async () => ({ assignees: [{ id: "u-asha", name }] }));
+        renderTicketsPage("/tickets?assignee=u-asha");
+
+        const button = await screen.findByRole("button", { name: /Maximiliana/ });
+        expect(button).toHaveAttribute("title", `Assigned to: ${name}`);
+        expect(button).toHaveClass("max-w-full");
+        expect(within(button).getByText(`Assigned to: ${name}`)).toHaveClass("truncate");
+      });
+
+      it("is ignored on My tickets", async () => {
+        const get = mockWithAssignees();
+        renderWithQueryClient(<TicketsPage title="My tickets" assignedToMe />, {
+          route: "/my-tickets?assignee=u-asha",
+        });
+        await screen.findByText(newest.subject);
+
+        expect(get).toHaveBeenCalledWith(...calledWith({ assignedTo: "me" }));
+        expect(screen.queryByRole("button", { name: /Assigned to/ })).not.toBeInTheDocument();
+      });
+    });
+
     it("ignores invalid filters in the URL", async () => {
       const get = mockTickets([newest]);
       renderTicketsPage(`/tickets?status=Deleted&category=none&subject=${"x".repeat(201)}&sender=%20%20&resolvedBy=agent`);
