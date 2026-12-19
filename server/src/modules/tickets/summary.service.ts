@@ -46,7 +46,7 @@ function attribute(value: string) {
 // API key is set or the model call fails.
 export async function summarizeTicket(ticketId: number) {
   const ticket = await prisma.ticket.findUnique({
-    where: { id: ticketId },
+    where: { id: ticketId, deletedAt: null },
     select: {
       subject: true,
       body: true,

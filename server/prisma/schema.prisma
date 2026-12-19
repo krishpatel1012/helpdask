@@ -137,6 +137,9 @@ model Ticket {
   // When the ticket first became Resolved or Closed (by the AI or an agent); cleared when it
   // goes back to Open. Used for the dashboard's average resolution time.
   resolvedAt   DateTime?
+  // Set when an admin deletes the ticket (soft delete): the row and its replies stay, but every
+  // ticket query must filter deletedAt: null, so it is in no list, count or chart.
+  deletedAt    DateTime?
 
   @@index([status])
   @@index([category])

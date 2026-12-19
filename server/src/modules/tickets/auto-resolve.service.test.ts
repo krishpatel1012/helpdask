@@ -210,7 +210,7 @@ describe("autoResolveTicket", () => {
 
       expect(classifications()).toHaveLength(1);
       expect(updateMany).toHaveBeenCalledWith({
-        where: { id: 7, category: null },
+        where: { id: 7, deletedAt: null, category: null },
         data: { category: "GeneralQuestion" },
       });
       expect(decisions()).toHaveLength(1);
@@ -247,6 +247,7 @@ describe("autoResolveTicket", () => {
     await autoResolveTicket(7);
 
     expect(updateMany.mock.calls[0]![0].where).toEqual({
+      deletedAt: null,
       id: 7,
       status: { in: ["New", "Processing"] },
     });

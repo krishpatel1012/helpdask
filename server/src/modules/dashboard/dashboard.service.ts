@@ -10,6 +10,7 @@ const doneStatuses = [TicketStatus.Resolved, TicketStatus.Closed];
 export const CHART_DAYS = 30;
 
 // The numbers on the dashboard (GET /api/dashboard):
+// Deleted tickets count nowhere.
 // - totalTickets: every ticket, including New / Processing ones auto-resolve is working on.
 // - openTickets: tickets waiting for an agent (status Open).
 // - myOpenTickets: Open tickets assigned to the logged-in user (`userId`), for the sidebar's
@@ -26,14 +27,18 @@ export const CHART_DAYS = 30;
 export async function getDashboardStats({ timeZone }: DashboardQuery, userId: string) {
   const [totalTickets, openTickets, resolvedByAi, myOpenTickets, average, ticketsPerDay] =
     await prisma.$transaction([
-      prisma.ticket.count(),
-      prisma.ticket.count({ where: { status: TicketStatus.Open } }),
-      prisma.ticket.count({ where: { status: { in: doneStatuses }, assignedToId: AI_AGENT_ID } }),
-      prisma.ticket.count({ where: { status: TicketStatus.Open, assignedToId: userId } }),
+      prisma.ticket.count({ where: { deletedAt: null } }),
+      prisma.ticket.count({ where: { deletedAt: null, status: TicketStatus.Open } }),
+      prisma.ticket.count({
+        where: { deletedAt: null, status: { in: doneStatuses }, assignedToId: AI_AGENT_ID },
+      }),
+      prisma.ticket.count({
+        where: { deletedAt: null, status: TicketStatus.Open, assignedToId: userId },
+      }),
       prisma.$queryRaw<{ seconds: number | null }[]>`
         SELECT AVG(EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")))::float8 AS seconds
         FROM "ticket"
-        WHERE "resolvedAt" IS NOT NULL AND "status" IN ('Resolved', 'Closed')`,
+        WHERE "deletedAt" IS NULL AND "resolvedAt" IS NOT NULL AND "status" IN ('Resolved', 'Closed')`,
       // createdAt is stored in UTC: turn it into the viewer's local day before grouping.
       prisma.$queryRaw<{ date: string; count: number }[]>`
         SELECT to_char(day, 'YYYY-MM-DD') AS date, COUNT(t.id)::int AS count
@@ -44,6 +49,7 @@ export async function getDashboardStats({ timeZone }: DashboardQuery, userId: st
         ) AS day
         LEFT JOIN "ticket" t
           ON ((t."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone})::date = day::date
+          AND t."deletedAt" IS NULL
         GROUP BY day
         ORDER BY day`,
     ]);

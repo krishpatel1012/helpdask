@@ -247,6 +247,16 @@ export async function updateTicket(id: string, values: UpdateTicketValues): Prom
   return data.ticket;
 }
 
+// DELETE /api/tickets/:id: soft-deletes the ticket (admins only), so it leaves the lists and the
+// dashboard numbers. One that is already gone (404) counts as deleted.
+export async function deleteTicket(id: string) {
+  try {
+    await api.delete(`/tickets/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (!isAxiosError(error) || error.response?.status !== 404) throw error;
+  }
+}
+
 // Keep in sync with createReplySchema in server/src/modules/tickets/tickets.schema.ts.
 export const createReplySchema = z.object({
   body: z

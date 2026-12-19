@@ -115,7 +115,7 @@ public abstract class BaseTest implements IHookable {
       System.out.println("[" + role + "] " + (result.getThrowable() == null ? "PASSED" : "FAILED"));
       closeWindows(getClass().getSimpleName() + "-" + result.getMethod().getMethodName());
       // Open tickets would fill the admin's queue and counts in the tests that follow.
-      api.closeTickets();
+      api.deleteTickets();
     }
   }
 

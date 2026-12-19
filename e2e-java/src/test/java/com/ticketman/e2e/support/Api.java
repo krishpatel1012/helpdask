@@ -207,20 +207,21 @@ public final class Api {
     createdAgents.add(email);
   }
 
-  /** Closes the tickets created since the last call: tickets can't be deleted. */
-  public void closeTickets() {
+  /** Deletes the tickets created since the last call. Closed first, in case deleting fails. */
+  public void deleteTickets() {
     for (int id : createdTickets) {
       tryTo("close ticket " + id, () -> update(id, "status", "Closed"));
+      tryTo("delete ticket " + id, () -> check(request.delete("/api/tickets/" + id)));
     }
     createdTickets.clear();
   }
 
   /**
-   * Closes the tickets and deletes the agents of this run, and nothing else. For a deployed site,
+   * Deletes the tickets and the agents of this run, and nothing else. For a deployed site,
    * where they would stay in the lists. Problems are only printed.
    */
   public void cleanUp() {
-    closeTickets();
+    deleteTickets();
     for (String email : createdAgents) {
       tryTo(
           "delete agent " + email,

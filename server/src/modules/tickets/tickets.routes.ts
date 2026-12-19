@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { AiUnavailableError } from "../../lib/ai";
 import { invalidInput } from "../../lib/validation";
+import { requireAdmin } from "../../middleware/require-admin";
 import { requireAuth } from "../../middleware/require-auth";
 import {
   createReplySchema,
@@ -12,6 +13,7 @@ import {
 import {
   addReply,
   AssigneeNotFoundError,
+  deleteTicket,
   getTicket,
   listAssignees,
   listTickets,
@@ -21,7 +23,7 @@ import {
 import { polishReply } from "./polish-reply.service";
 import { summarizeTicket } from "./summary.service";
 
-// Mounted at /api/tickets. Admins and agents both handle tickets.
+// Mounted at /api/tickets. Admins and agents both handle tickets; only admins delete them.
 export const ticketsRouter = Router();
 
 ticketsRouter.use(requireAuth);
@@ -88,6 +90,26 @@ ticketsRouter.patch("/:id", async (req, res) => {
     } else {
       throw error;
     }
+  }
+});
+
+// DELETE /api/tickets/:id: soft-deletes the ticket. Admins only.
+ticketsRouter.delete("/:id", requireAdmin, async (req, res) => {
+  const params = ticketIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    res.status(404).json({ error: "Ticket not found." });
+    return;
+  }
+
+  try {
+    await deleteTicket(params.data.id);
+    res.status(204).end();
+  } catch (error) {
+    if (error instanceof TicketNotFoundError) {
+      res.status(404).json({ error: error.message });
+      return;
+    }
+    throw error;
   }
 });
 

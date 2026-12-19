@@ -36,7 +36,7 @@ export async function classifyTicket(ticketId: number): Promise<TicketCategory |
   if (!aiConfigured()) return null;
 
   const ticket = await prisma.ticket.findUnique({
-    where: { id: ticketId },
+    where: { id: ticketId, deletedAt: null },
     select: { subject: true, body: true, category: true },
   });
   if (!ticket || ticket.category) return ticket?.category ?? null;
@@ -60,7 +60,7 @@ export async function classifyTicket(ticketId: number): Promise<TicketCategory |
 
   // Only if still uncategorized: an agent may have picked one while the model was thinking.
   const saved = await prisma.ticket.updateMany({
-    where: { id: ticketId, category: null },
+    where: { id: ticketId, deletedAt: null, category: null },
     data: { category: output },
   });
   if (saved.count === 1) return output;

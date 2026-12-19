@@ -680,6 +680,71 @@ test.describe("assigning tickets", () => {
   });
 });
 
+test.describe("deleting tickets", () => {
+  test("an admin deletes a ticket on its page; it is gone from the list and the API", async ({
+    page,
+    context,
+    request,
+    adminApi,
+  }) => {
+    const { id, subject } = await createTicket(request, { subject: `Delete me ${Date.now()}` });
+    await signInByApi(context.request, admin);
+    await page.goto(`/tickets/${id}`);
+    await page.getByRole("button", { name: "Delete ticket" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+
+    await expect(page).toHaveURL(/\/tickets$/);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Tickets" })).toBeVisible();
+    await expect(page.getByRole("link", { name: subject })).toHaveCount(0);
+
+    const list = await adminApi.get("/api/tickets", { params: { subject } });
+    expect((await list.json()).total).toBe(0);
+    // Every ticket endpoint treats it as unknown.
+    const url = `/api/tickets/${id}`;
+    expect((await adminApi.get(url)).status()).toBe(404);
+    expect((await adminApi.patch(url, { data: { status: "Closed" } })).status()).toBe(404);
+    expect((await adminApi.post(`${url}/replies`, { data: { body: "Hi" } })).status()).toBe(404);
+    expect((await adminApi.delete(url)).status()).toBe(404);
+  });
+
+  test("agents get 403 and logged-out visitors 401; an unknown or invalid id is 404", async ({
+    request,
+    newApi,
+    agent,
+    adminApi,
+  }) => {
+    const { id } = await createTicket(request);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+
+    expect((await agentApi.delete(`/api/tickets/${id}`)).status()).toBe(403);
+    expect((await request.delete(`/api/tickets/${id}`)).status()).toBe(401);
+    expect((await adminApi.get(`/api/tickets/${id}`)).status()).toBe(200);
+    expect((await adminApi.delete("/api/tickets/999999999")).status()).toBe(404);
+    expect((await adminApi.delete("/api/tickets/abc")).status()).toBe(404);
+  });
+
+  test("deleting a ticket removes the assignee's notification", async ({
+    request,
+    newApi,
+    agent,
+    adminApi,
+  }) => {
+    const { id } = await createTicket(request);
+    const agentApi = await newApi();
+    await signInByApi(agentApi, agent);
+    await adminApi.patch(`/api/tickets/${id}`, { data: { assignedToId: agent.id } });
+    expect((await (await agentApi.get("/api/notifications")).json()).unreadCount).toBe(1);
+
+    expect((await adminApi.delete(`/api/tickets/${id}`)).status()).toBe(204);
+    expect(await (await agentApi.get("/api/notifications")).json()).toEqual({
+      notifications: [],
+      unreadCount: 0,
+    });
+  });
+});
+
 test.describe("replying to tickets", () => {
   const reply = (api: APIRequestContext, id: number | string, data: object) =>
     api.post(`/api/tickets/${id}/replies`, { data });
