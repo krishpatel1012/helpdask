@@ -56,7 +56,8 @@ export function Navbar() {
           {user && <NotificationBell className={PANEL_BUTTON} />}
         </div>
 
-        <div className="order-last flex w-full gap-1 md:order-none md:w-auto md:flex-col">
+        {/* On phones the links wrap: five of them don't fit in one row. */}
+        <div className="order-last flex w-full flex-wrap gap-1 md:order-none md:w-auto md:flex-col md:flex-nowrap">
           <SidebarLink to="/" end icon={LayoutDashboard}>
             Dashboard
           </SidebarLink>
@@ -78,7 +79,7 @@ export function Navbar() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 md:mt-auto md:flex-col md:items-stretch md:gap-3 md:border-t md:border-sidebar-border md:pt-4">
+        <div className="flex max-w-full min-w-0 items-center gap-2 md:mt-auto md:flex-col md:items-stretch md:gap-3 md:border-t md:border-sidebar-border md:pt-4">
           {user && (
             <div className="hidden min-w-0 items-center gap-3 px-2 md:flex">
               <span
@@ -93,7 +94,7 @@ export function Navbar() {
               </div>
             </div>
           )}
-          {user && <span className="text-sm text-sidebar-muted md:hidden">{user.name || user.email}</span>}
+          {user && <span className="min-w-0 truncate text-sm text-sidebar-muted md:hidden">{user.name || user.email}</span>}
           <div className="flex items-center gap-2">
             {/* On wide screens the switch is at the top right of the page (AppLayout). */}
             <div className="md:hidden">
@@ -133,7 +134,7 @@ function SidebarLink({ to, end, icon: Icon, count, children }: SidebarLinkProps)
       end={end}
       className="relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground md:aria-[current=page]:before:absolute md:aria-[current=page]:before:inset-y-2 md:aria-[current=page]:before:-left-3 md:aria-[current=page]:before:w-1 md:aria-[current=page]:before:rounded-r md:aria-[current=page]:before:bg-sidebar-marker"
     >
-      <Icon className="size-4 shrink-0" aria-hidden />
+      <Icon className="hidden size-4 shrink-0 md:block" aria-hidden />
       {children}
       {count !== undefined && (
         <span className="ml-auto rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-semibold tabular-nums text-sidebar-foreground">
