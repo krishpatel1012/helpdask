@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Keep in sync with client/src/components/Logo.tsx. -->
+  <rect width="32" height="32" rx="7" fill="#262256"/>
+  <g transform="rotate(-10 16 16) translate(2.4 2.4) scale(.85)">
+    <path fill="#f2c14e" d="M5 6.5h22a2.5 2.5 0 0 1 2.5 2.5v3.5a3.5 3.5 0 0 0 0 7V23a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 23v-3.5a3.5 3.5 0 0 0 0-7V9A2.5 2.5 0 0 1 5 6.5z"/>
+    <path fill="none" stroke="#262256" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="m10.8 16.3 3.6 3.6 7-7.6"/>
+  </g>
+</svg>

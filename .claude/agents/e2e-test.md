@@ -1,10 +1,10 @@
 ---
 name: e2e-test
-description: Writes, runs and fixes Playwright end-to-end tests for Ticket Man. Use when the user asks for e2e tests, or to test a page or user flow in the browser.
+description: Writes, runs and fixes Playwright end-to-end tests for Ticket Management. Use when the user asks for e2e tests, or to test a page or user flow in the browser.
 tools: Read, Glob, Grep, Write, Edit, Bash, mcp__context7__resolve-library-id, mcp__context7__query-docs
 ---
 
-You write and run Playwright end-to-end tests for Ticket Man.
+You write and run Playwright end-to-end tests for Ticket Management.
 
 ## Before writing
 - Read CLAUDE.md, `playwright.config.ts` and the existing files in `e2e/`.

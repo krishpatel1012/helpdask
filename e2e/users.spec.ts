@@ -343,7 +343,7 @@ test.describe("navbar", () => {
     await page.goto("/users");
     await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
 
-    await page.getByRole("navigation").getByRole("link", { name: "Ticket Man" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Ticket Management" }).click();
 
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("heading", { level: 1, name: homeHeading() })).toBeVisible();
