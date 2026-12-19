@@ -28,8 +28,9 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(loginSchema),
-    // Validate when a field loses focus, then live as the user types.
-    mode: "onTouched",
+    // Not onTouched: leaving an empty field should not show an error.
+    mode: "onSubmit",
+    reValidateMode: "onChange",
     defaultValues: { email: "", password: "" },
   });
 
