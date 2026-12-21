@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Inbox, LayoutDashboard, Trash2, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { Camera, Inbox, LayoutDashboard, Trash2, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { authClient } from "../lib/auth-client";
 import { dashboardQuery } from "../lib/dashboard";
 import { Role } from "../lib/role";
+import { Avatar } from "./Avatar";
 import { APP_NAME, Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
+import { PhotoDialog } from "./PhotoDialog";
 import { ThemeToggle } from "./ThemeToggle";
 
 // Outlined buttons on the deep ink panel.
@@ -77,20 +79,38 @@ export function Navbar() {
 
         <div className="flex max-w-full min-w-0 items-center gap-2 md:mt-auto md:flex-col md:items-stretch md:gap-3 md:border-t md:border-sidebar-border md:pt-4">
           {user && (
-            <div className="hidden min-w-0 items-center gap-3 px-2 md:flex">
-              <span
-                aria-hidden
-                className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-accent text-sm font-bold"
-              >
-                {(user.name || user.email).charAt(0).toUpperCase()}
+            <PhotoDialog
+              user={{ name: user.name || user.email, image: user.image }}
+              trigger={
+                <button
+                  type="button"
+                  title="Change your photo"
+                  className="group flex min-w-0 cursor-pointer items-center gap-2 rounded-md p-1 text-left hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring md:gap-3 md:px-2 md:py-1.5"
+                />
+              }
+            >
+              <span className="relative shrink-0">
+                <Avatar
+                  name={user.name || user.email}
+                  image={user.image}
+                  className="bg-sidebar-accent text-sidebar-foreground"
+                />
+                <span
+                  aria-hidden
+                  className="absolute inset-0 grid place-items-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                >
+                  <Camera className="size-4" />
+                </span>
               </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">{user.name || user.email}</p>
-                <p className="text-xs text-sidebar-muted">{user.role === Role.Admin ? "Admin" : "Agent"}</p>
-              </div>
-            </div>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold">{user.name || user.email}</span>
+                <span className="hidden text-xs text-sidebar-muted md:block">
+                  {user.role === Role.Admin ? "Admin" : "Agent"}
+                </span>
+              </span>
+              <span className="sr-only">Change your photo</span>
+            </PhotoDialog>
           )}
-          {user && <span className="min-w-0 truncate text-sm text-sidebar-muted md:hidden">{user.name || user.email}</span>}
           <div className="flex items-center gap-2">
             {/* On wide screens the switch is at the top right of the page (AppLayout). */}
             <div className="md:hidden">

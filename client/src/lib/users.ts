@@ -11,6 +11,8 @@ export type User = {
   email: string;
   role: Role | null;
   banned: boolean | null;
+  // The address of their photo, null without one.
+  image: string | null;
   createdAt: string;
 };
 

@@ -14,6 +14,8 @@ const userSelect = {
   email: true,
   role: true,
   banned: true,
+  // The photo's address, not the picture.
+  image: true,
   createdAt: true,
 } as const;
 
@@ -127,7 +129,7 @@ export async function updateUser(
 }
 
 // Soft delete: marks the user as deleted, ends all their sessions, unassigns their tickets
-// and deletes their notifications. The row (and its email) stays in the database. Admins can't be deleted.
+// and deletes their notifications and photo. The row (and its email) stays in the database. Admins can't be deleted.
 export async function deleteUser(id: string) {
   if (id === AI_AGENT_ID) throw new UserNotFoundError();
   const user = await prisma.user.findUnique({
@@ -138,7 +140,8 @@ export async function deleteUser(id: string) {
   if (user.role === Role.Admin) throw new CannotDeleteAdminError();
 
   await prisma.$transaction([
-    prisma.user.update({ where: { id }, data: { deletedAt: new Date() } }),
+    prisma.user.update({ where: { id }, data: { deletedAt: new Date(), image: null } }),
+    prisma.userPhoto.deleteMany({ where: { userId: id } }),
     prisma.session.deleteMany({ where: { userId: id } }),
     // Their tickets go back to Unassigned, so someone else picks them up.
     prisma.ticket.updateMany({ where: { assignedToId: id }, data: { assignedToId: null } }),

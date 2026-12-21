@@ -13,6 +13,7 @@ const admin: User = {
   email: "alice@example.com",
   role: Role.Admin,
   banned: false,
+  image: null,
   createdAt: "2026-01-15T10:00:00.000Z",
 };
 const agent: User = {
@@ -21,6 +22,7 @@ const agent: User = {
   email: "bob@example.com",
   role: Role.Agent,
   banned: false,
+  image: null,
   createdAt: "2026-02-20T10:00:00.000Z",
 };
 const disabledAgent: User = {
@@ -29,6 +31,7 @@ const disabledAgent: User = {
   email: "carol@example.com",
   role: Role.Agent,
   banned: true,
+  image: null,
   createdAt: "2026-03-05T10:00:00.000Z",
 };
 
@@ -138,6 +141,7 @@ describe("UsersPage", () => {
       email: "dana@example.com",
       role: Role.Agent,
       banned: false,
+      image: null,
       createdAt: "2026-04-01T10:00:00.000Z",
     };
 

@@ -894,7 +894,7 @@ test.describe("replying to tickets", () => {
         createdAt: expect.any(String),
         fromStudent: false,
         fromAi: false,
-        author: { id: agent.id, name: agent.name },
+        author: { id: agent.id, name: agent.name, image: null },
       },
     ]);
     // Fails when a new field is exposed, so that it gets reviewed.
@@ -906,7 +906,7 @@ test.describe("replying to tickets", () => {
       "fromStudent",
       "id",
     ]);
-    expect(Object.keys(ticket.replies[0].author).sort()).toEqual(["id", "name"]);
+    expect(Object.keys(ticket.replies[0].author).sort()).toEqual(["id", "image", "name"]);
     // Moving "Last updated".
     expect(Date.parse(ticket.updatedAt)).toBeGreaterThan(Date.parse(created.createdAt));
   });
@@ -971,7 +971,7 @@ test.describe("replying to tickets", () => {
     expect((await adminApi.delete(`/api/users/${agent.id}`)).ok()).toBe(true);
 
     const { ticket } = await (await adminApi.get(`/api/tickets/${created.id}`)).json();
-    expect(ticket.replies[0].author).toEqual({ id: agent.id, name: agent.name });
+    expect(ticket.replies[0].author).toEqual({ id: agent.id, name: agent.name, image: null });
   });
 });
 

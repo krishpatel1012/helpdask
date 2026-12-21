@@ -11,6 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Avatar } from "../components/Avatar";
 import { CreateUserDialog } from "../components/CreateUserDialog";
 import { DeleteUserDialog } from "../components/DeleteUserDialog";
 import { EditUserDialog } from "../components/EditUserDialog";
@@ -77,7 +78,12 @@ function UserRow({ user }: { user: User }) {
   const isAdmin = user.role === Role.Admin;
   return (
     <TableRow>
-      <TableCell className="font-medium">{user.name}</TableCell>
+      <TableCell className="font-medium">
+        <span className="flex items-center gap-2.5">
+          <Avatar name={user.name} image={user.image} />
+          {user.name}
+        </span>
+      </TableCell>
       <TableCell>{user.email}</TableCell>
       <TableCell>
         <Badge variant={isAdmin ? "default" : "secondary"}>{isAdmin ? "Admin" : "Agent"}</Badge>
