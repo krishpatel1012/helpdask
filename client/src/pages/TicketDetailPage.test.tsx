@@ -475,7 +475,7 @@ describe("TicketDetailPage", () => {
     const replyFrom = (author: Assignee | null, id: number, body: string): TicketReply => ({
       id,
       body,
-      author,
+      author: author && { ...author, image: null },
       fromStudent: false,
       fromAi: false,
       createdAt: `2026-12-15T1${id}:00:00.000Z`,

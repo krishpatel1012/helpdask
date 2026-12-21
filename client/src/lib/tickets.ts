@@ -198,7 +198,8 @@ export type TicketReply = {
   fromStudent: boolean;
   // The automatic answer of auto-resolve (author null).
   fromAi: boolean;
-  author: Assignee | null;
+  // `image`: the address of their photo, null without one.
+  author: (Assignee & { image: string | null }) | null;
 };
 
 export type TicketDetail = Ticket & {

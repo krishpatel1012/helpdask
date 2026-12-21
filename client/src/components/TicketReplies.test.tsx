@@ -4,7 +4,6 @@ import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
 import {
-  type Assignee,
   TicketCategory,
   type TicketDetail,
   type TicketReply,
@@ -14,10 +13,10 @@ import {
 import { renderWithQueryClient } from "../test/render";
 import { ReplyForm, TicketReplies } from "./TicketReplies";
 
-const asha: Assignee = { id: "user-asha", name: "Asha Agent" };
-const ben: Assignee = { id: "user-ben", name: "Ben Agent" };
+const asha = { id: "user-asha", name: "Asha Agent", image: null };
+const ben = { id: "user-ben", name: "Ben Agent", image: null };
 
-function reply(id: number, body: string, author: Assignee | null = asha): TicketReply {
+function reply(id: number, body: string, author: TicketReply["author"] = asha): TicketReply {
   return { id, body, author, fromStudent: false, fromAi: false, createdAt: `2026-12-15T1${id}:00:00.000Z` };
 }
 

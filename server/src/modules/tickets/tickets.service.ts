@@ -34,7 +34,8 @@ const replySelect = {
   createdAt: true,
   fromStudent: true,
   fromAi: true,
-  author: { select: assigneeSelect },
+  // With the address of the author's photo, shown next to the name.
+  author: { select: { ...assigneeSelect, image: true } },
 } as const;
 
 // The fields of one ticket on its detail page: the list fields plus the email text, who

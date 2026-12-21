@@ -16,7 +16,9 @@ model User {
   name            String
   email           String
   emailVerified   Boolean   @default(false)
+  // Address of the user's photo (/api/photos/<id>?v=<time>), null without one. See UserPhoto.
   image           String?
+  photo           UserPhoto?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   sessions        Session[]
@@ -42,6 +44,17 @@ model User {
 
   @@unique([email])
   @@map("user")
+}
+
+// The photo a user added for themselves (PUT /api/photos/me): a 320 x 320 JPEG. In its own table so
+// that reading users never loads the pictures.
+model UserPhoto {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Bytes
+  updatedAt DateTime @updatedAt
+
+  @@map("user_photo")
 }
 
 model Session {

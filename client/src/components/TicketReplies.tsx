@@ -17,6 +17,7 @@ import {
   type TicketReply,
   ticketQuery,
 } from "../lib/tickets";
+import { Avatar } from "./Avatar";
 
 // The reply thread and the reply form on the ticket detail page (pages/TicketDetailPage.tsx).
 
@@ -46,7 +47,7 @@ export function TicketReplies({ replies, student }: { replies: TicketReply[]; st
               />
               <Card size="sm" className={reply.fromStudent ? "bg-student" : undefined}>
                 <CardHeader>
-                  <CardTitle className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+                  <CardTitle className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
                     {reply.fromStudent ? (
                       <span className="flex items-center gap-2">
                         {student}
@@ -58,7 +59,16 @@ export function TicketReplies({ replies, student }: { replies: TicketReply[]; st
                         <Badge variant="outline">Automatic</Badge>
                       </span>
                     ) : (
-                      <span>{reply.author?.name ?? "Deleted user"}</span>
+                      <span className="flex items-center gap-2">
+                        {reply.author && (
+                          <Avatar
+                            name={reply.author.name}
+                            image={reply.author.image}
+                            className="size-7 text-xs"
+                          />
+                        )}
+                        {reply.author?.name ?? "Deleted user"}
+                      </span>
                     )}
                     <time
                       dateTime={reply.createdAt}

@@ -21,6 +21,7 @@ test.describe("GET /api/users", () => {
         "createdAt",
         "email",
         "id",
+        "image",
         "name",
         "role",
       ]);
@@ -73,6 +74,7 @@ test.describe("POST /api/users", () => {
       "createdAt",
       "email",
       "id",
+      "image",
       "name",
       "role",
     ]);
@@ -147,6 +149,7 @@ test.describe("PATCH /api/users/:id", () => {
       "createdAt",
       "email",
       "id",
+      "image",
       "name",
       "role",
     ]);
