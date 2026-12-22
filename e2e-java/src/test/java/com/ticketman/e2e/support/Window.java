@@ -5,7 +5,7 @@ import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
-import com.microsoft.playwright.Video;
+import com.microsoft.playwright.Screencast;
 import com.microsoft.playwright.options.AriaRole;
 import com.ticketman.e2e.pages.DeletedTicketsPage;
 import com.ticketman.e2e.pages.HomePage;
@@ -25,18 +25,20 @@ import java.nio.file.Path;
 /**
  * A maximized, recorded browser window with its own session, and the pages to use in it.
  *
- * <p>The main window stays open for the whole run, and each test gets a new tab in it: at the end of
- * a test the next tab opens, then the test's tab closes ({@link #startTest}, {@link #finishTest}),
- * so every test has its own video in the report. A second window, opened by a test with two
- * people, is closed at the end of its test ({@link #close}).
+ * <p>The main window and its one tab stay open for the whole run: each test signs out at the end and
+ * the next one starts there. The recording starts and stops with each test ({@link #startTest},
+ * {@link #finishTest}), so every test has its own video in the report. A second window, opened by a
+ * test with two people, is closed at the end of its test ({@link #close}).
  */
 public final class Window {
   private static final Path VIDEOS = Path.of("target", "videos");
 
   private final BrowserContext context;
   private Role role;
+  // The video being recorded; null when there is none.
+  private Path video;
 
-  // Rebuilt for every tab, so they always act on the test's own tab.
+  // Rebuilt for every test, whose role they print.
   public Steps steps;
   public LoginPage login;
   public HomePage home;
@@ -51,23 +53,21 @@ public final class Window {
         browser.newContext(
             new Browser.NewContextOptions()
                 .setBaseURL(Config.clientUrl())
-                .setViewportSize(null)
-                .setRecordVideoDir(VIDEOS)
-                .setRecordVideoSize(1280, 720));
+                .setViewportSize(null));
     use(context.newPage(), role);
   }
 
-  /** Starts a test in this window's new tab as `role`, signed out. */
-  void startTest(Role role) {
+  /** Starts a test, and its video, in this window's tab as `role`, signed out by the last test. */
+  void startTest(Role role, String videoName) {
     use(steps.page(), role);
+    startVideo(videoName);
   }
 
   /**
-   * Attaches the final page to the running test and signs out, then opens a new tab for the next
-   * test before closing the test's tab (a window without tabs would close), and attaches the
-   * tab's video.
+   * Attaches the final page to the running test, signs out in the same tab, so the next test starts
+   * on the login page, and attaches the test's video.
    */
-  void finishTest(String videoName) {
+  void finishTest() {
     Page page = steps.page();
     attachScreenshot(page, "");
     signOut(page);
@@ -75,30 +75,20 @@ public final class Window {
     // default theme.
     context.clearCookies();
     clearStorage(page);
-    Page next = context.newPage();
-    use(next, role);
-    page.close();
-    attachVideo(page, videoName, "");
+    attachVideo(page, "");
   }
 
   /** Like {@link #finishTest}, but closes the whole window. */
-  void close(String videoName, String label) {
+  void close(String label) {
     Page page = steps.page();
     attachScreenshot(page, label);
+    attachVideo(page, label);
     context.close();
-    attachVideo(page, videoName, label);
   }
 
   /** Closes the window without attaching anything, at the end of the run. */
   void dispose() {
-    Page page = steps.page();
     context.close();
-    // The blank tab left for a next test: its video shows nothing.
-    try {
-      if (page.video() != null) page.video().delete();
-    } catch (PlaywrightException error) {
-      // Nothing to clean up.
-    }
   }
 
   String label() {
@@ -118,6 +108,20 @@ public final class Window {
   }
 
   // Problems below are printed, not thrown: they must not hide why a test failed.
+
+  /** Records the tab until {@link #attachVideo}. */
+  void startVideo(String videoName) {
+    Path file = VIDEOS.resolve(videoName + "-" + role.owner() + ".webm");
+    try {
+      steps
+          .page()
+          .screencast()
+          .start(new Screencast.StartOptions().setPath(file).setSize(1280, 720));
+      video = file;
+    } catch (PlaywrightException error) {
+      System.out.println("Could not start the video: " + error.getMessage());
+    }
+  }
 
   private void attachScreenshot(Page page, String label) {
     try {
@@ -157,19 +161,19 @@ public final class Window {
     }
   }
 
-  /** Call once the tab is closed: only then is its video complete. */
-  private void attachVideo(Page page, String videoName, String label) {
+  /** Stops the recording, which saves the video, and attaches it to the running test. */
+  private void attachVideo(Page page, String label) {
+    if (video == null) return;
     try {
-      Video recorded = page.video();
-      Path video = VIDEOS.resolve(videoName + "-" + role.owner() + ".webm");
-      recorded.saveAs(video);
-      recorded.delete();
+      page.screencast().stop();
       try (InputStream in = Files.newInputStream(video)) {
         Allure.attachment(
             "Video" + label, "video/webm", in, AttachmentOptions.withFileExtension(".webm"));
       }
     } catch (PlaywrightException | IOException error) {
       System.out.println("Could not save the video: " + error.getMessage());
+    } finally {
+      video = null;
     }
   }
 }
