@@ -23,8 +23,8 @@ import org.testng.annotations.AfterSuite;
 import org.testng.annotations.BeforeSuite;
 
 /**
- * Starts everything once per run. Each test runs in a new recorded tab of one maximized window that
- * stays open for the whole run.
+ * Starts everything once per run. All tests run one after the other in the same tab of one
+ * maximized window that stays open for the whole run; each test signs out at the end.
  *
  * <p>A test runs as the role named by @Owner("admin") or @Owner("agent") on its method or class.
  */
@@ -33,7 +33,7 @@ public abstract class BaseTest implements IHookable {
   private static TestServers servers;
   private static Playwright playwright;
   private static Browser browser;
-  // Stays open for the whole run: each test gets a new tab in it.
+  // Stays open for the whole run, with one tab: each test signs out at the end.
   private static Window mainWindow;
   protected static Api api;
 
@@ -122,7 +122,7 @@ public abstract class BaseTest implements IHookable {
     } finally {
       System.out.println("[" + role + "] " + (result.getThrowable() == null ? "PASSED" : "FAILED"));
       String videoName = getClass().getSimpleName() + "-" + result.getMethod().getMethodName();
-      mainWindow.finishTest(videoName);
+      mainWindow.finishTest();
       closeWindows(videoName);
       // Open tickets would fill the admin's queue and counts in the tests that follow.
       api.deleteTickets();
