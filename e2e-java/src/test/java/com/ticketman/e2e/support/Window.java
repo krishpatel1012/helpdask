@@ -2,9 +2,11 @@ package com.ticketman.e2e.support;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.Video;
+import com.microsoft.playwright.options.AriaRole;
 import com.ticketman.e2e.pages.DeletedTicketsPage;
 import com.ticketman.e2e.pages.HomePage;
 import com.ticketman.e2e.pages.LoginPage;
@@ -21,15 +23,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * A maximized browser window with its own session, and the pages to use in it. Every tab is
- * recorded.
+ * A maximized, recorded browser window with its own session, and the pages to use in it.
  *
- * <p>The main window stays open for the whole run: each test gets a new tab in it ({@link
- * #startTest}, {@link #finishTest}). A second window, opened by a test with two people, is closed
- * at the end of its test ({@link #close}).
+ * <p>The main window and its one tab stay open for the whole run: each test signs out at the end
+ * and the next one starts there ({@link #startTest}, {@link #finishTest}); its video covers the
+ * whole run. A second window, opened by a test with two people, is closed at the end of its test
+ * ({@link #close}).
  */
 public final class Window {
   private static final Path VIDEOS = Path.of("target", "videos");
+  private static final Path RUN_VIDEO = VIDEOS.resolve("whole-run.webm");
 
   private final BrowserContext context;
   private Role role;
@@ -55,24 +58,23 @@ public final class Window {
     use(context.newPage(), role);
   }
 
-  /** Starts a test in this window's blank tab, signed out, as `role`. */
+  /** Starts a test in this window's tab as `role`, signed out by the previous test. */
   void startTest(Role role) {
-    context.clearCookies();
     use(steps.page(), role);
   }
 
   /**
-   * Attaches the final page and the video to the running test, then opens a blank tab for the next
-   * test before closing the test's tab: a window without tabs would close.
+   * Attaches the final page to the running test, then signs out in the same tab, so the next test
+   * starts on the login page.
    */
-  void finishTest(String videoName) {
+  void finishTest() {
     Page page = steps.page();
     attachScreenshot(page, "");
+    signOut(page);
+    // In case signing out failed, so the next test still starts with a new session and the
+    // default theme.
+    context.clearCookies();
     clearStorage(page);
-    Page next = context.newPage();
-    use(next, role);
-    page.close();
-    attachVideo(page, videoName, "");
   }
 
   /** Like {@link #finishTest}, but closes the whole window. */
@@ -83,15 +85,17 @@ public final class Window {
     attachVideo(page, videoName, label);
   }
 
-  /** Closes the window without attaching anything, at the end of the run. */
+  /** Closes the main window at the end of the run and keeps its video of the whole run. */
   void dispose() {
     Page page = steps.page();
     context.close();
-    // The blank tab left for a next test: its video shows nothing.
     try {
-      if (page.video() != null) page.video().delete();
+      Video recorded = page.video();
+      recorded.saveAs(RUN_VIDEO);
+      recorded.delete();
+      System.out.println("[SETUP] Video of the whole run: " + RUN_VIDEO.toAbsolutePath());
     } catch (PlaywrightException error) {
-      // Nothing to clean up.
+      System.out.println("Could not save the video: " + error.getMessage());
     }
   }
 
@@ -124,6 +128,21 @@ public final class Window {
           AttachmentOptions.withFileExtension(".png"));
     } catch (PlaywrightException error) {
       System.out.println("Could not take the screenshot: " + error.getMessage());
+    }
+  }
+
+  /** Clicks Sign out when the test ended signed in, and waits for the login page. */
+  private void signOut(Page page) {
+    try {
+      // A menu, popover or dialog left open would cover the sidebar.
+      page.keyboard().press("Escape");
+      Locator signOut =
+          page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign out"));
+      if (!signOut.isVisible()) return;
+      sidebar.signOut();
+      login.checkShown();
+    } catch (PlaywrightException | AssertionError error) {
+      System.out.println("Could not sign out: " + error.getMessage());
     }
   }
 
