@@ -23,8 +23,9 @@ import org.testng.annotations.AfterSuite;
 import org.testng.annotations.BeforeSuite;
 
 /**
- * Starts everything once per run. All tests run one after the other in one maximized window that
- * stays open for the whole run; each test gets its own tab, and its own video in the report.
+ * Starts everything once per run. All tests run one after the other in the same tab of one
+ * maximized window that stays open for the whole run; each test signs out at the end, and has its
+ * own video in the report.
  *
  * <p>A test runs as the role named by @Owner("admin") or @Owner("agent") on its method or class.
  */
@@ -33,12 +34,14 @@ public abstract class BaseTest implements IHookable {
   private static TestServers servers;
   private static Playwright playwright;
   private static Browser browser;
-  // Stays open for the whole run: each test gets a new tab, and the old one closes.
+  // Stays open for the whole run, with one tab: each test signs out at the end.
   private static Window mainWindow;
   protected static Api api;
 
   // Second windows, opened by tests with two people; closed at the end of their test.
   private final List<Window> windows = new ArrayList<>();
+  // File name of the running test's videos, without the role.
+  private String videoName;
 
   /** Who the running test signs in as. */
   protected Role role;
@@ -107,7 +110,8 @@ public abstract class BaseTest implements IHookable {
   public void run(IHookCallBack callBack, ITestResult result) {
     System.out.println("\n=== " + result.getMethod().getDescription() + " ===");
     role = Role.of(result.getMethod().getConstructorOrMethod().getMethod());
-    mainWindow.startTest(role);
+    videoName = getClass().getSimpleName() + "-" + result.getMethod().getMethodName();
+    mainWindow.startTest(role, videoName);
     Window window = mainWindow;
     steps = window.steps;
     login = window.login;
@@ -121,9 +125,8 @@ public abstract class BaseTest implements IHookable {
       callBack.runTestMethod(result);
     } finally {
       System.out.println("[" + role + "] " + (result.getThrowable() == null ? "PASSED" : "FAILED"));
-      String videoName = getClass().getSimpleName() + "-" + result.getMethod().getMethodName();
-      mainWindow.finishTest(videoName);
-      closeWindows(videoName);
+      mainWindow.finishTest();
+      closeWindows();
       // Open tickets would fill the admin's queue and counts in the tests that follow.
       api.deleteTickets();
     }
@@ -133,6 +136,7 @@ public abstract class BaseTest implements IHookable {
   protected Window openWindow(Role role) {
     Window window = new Window(browser, role);
     windows.add(window);
+    window.startVideo(videoName);
     return window;
   }
 
@@ -148,8 +152,8 @@ public abstract class BaseTest implements IHookable {
     return account;
   }
 
-  private void closeWindows(String videoName) {
-    for (Window window : windows) window.close(videoName, window.label());
+  private void closeWindows() {
+    for (Window window : windows) window.close(window.label());
     windows.clear();
   }
 }
