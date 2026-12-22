@@ -25,14 +25,13 @@ import java.nio.file.Path;
 /**
  * A maximized, recorded browser window with its own session, and the pages to use in it.
  *
- * <p>The main window and its one tab stay open for the whole run: each test signs out at the end
- * and the next one starts there ({@link #startTest}, {@link #finishTest}); its video covers the
- * whole run. A second window, opened by a test with two people, is closed at the end of its test
- * ({@link #close}).
+ * <p>The main window stays open for the whole run, and each test gets a new tab in it: at the end of
+ * a test the next tab opens, then the test's tab closes ({@link #startTest}, {@link #finishTest}),
+ * so every test has its own video in the report. A second window, opened by a test with two
+ * people, is closed at the end of its test ({@link #close}).
  */
 public final class Window {
   private static final Path VIDEOS = Path.of("target", "videos");
-  private static final Path RUN_VIDEO = VIDEOS.resolve("whole-run.webm");
 
   private final BrowserContext context;
   private Role role;
@@ -58,16 +57,17 @@ public final class Window {
     use(context.newPage(), role);
   }
 
-  /** Starts a test in this window's tab as `role`, signed out by the previous test. */
+  /** Starts a test in this window's new tab as `role`, signed out. */
   void startTest(Role role) {
     use(steps.page(), role);
   }
 
   /**
-   * Attaches the final page to the running test, then signs out in the same tab, so the next test
-   * starts on the login page.
+   * Attaches the final page to the running test and signs out, then opens a new tab for the next
+   * test before closing the test's tab (a window without tabs would close), and attaches the
+   * tab's video.
    */
-  void finishTest() {
+  void finishTest(String videoName) {
     Page page = steps.page();
     attachScreenshot(page, "");
     signOut(page);
@@ -75,6 +75,10 @@ public final class Window {
     // default theme.
     context.clearCookies();
     clearStorage(page);
+    Page next = context.newPage();
+    use(next, role);
+    page.close();
+    attachVideo(page, videoName, "");
   }
 
   /** Like {@link #finishTest}, but closes the whole window. */
@@ -85,17 +89,15 @@ public final class Window {
     attachVideo(page, videoName, label);
   }
 
-  /** Closes the main window at the end of the run and keeps its video of the whole run. */
+  /** Closes the window without attaching anything, at the end of the run. */
   void dispose() {
     Page page = steps.page();
     context.close();
+    // The blank tab left for a next test: its video shows nothing.
     try {
-      Video recorded = page.video();
-      recorded.saveAs(RUN_VIDEO);
-      recorded.delete();
-      System.out.println("[SETUP] Video of the whole run: " + RUN_VIDEO.toAbsolutePath());
+      if (page.video() != null) page.video().delete();
     } catch (PlaywrightException error) {
-      System.out.println("Could not save the video: " + error.getMessage());
+      // Nothing to clean up.
     }
   }
 
