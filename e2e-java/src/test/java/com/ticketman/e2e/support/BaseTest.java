@@ -13,8 +13,6 @@ import com.ticketman.e2e.pages.TicketsPage;
 import com.ticketman.e2e.pages.UsersPage;
 import com.ticketman.e2e.support.Config.Account;
 import io.qameta.allure.Allure;
-import io.qameta.allure.Owner;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +23,8 @@ import org.testng.annotations.AfterSuite;
 import org.testng.annotations.BeforeSuite;
 
 /**
- * Starts everything once per run, and gives each test its own maximized, recorded window.
+ * Starts everything once per run. Each test runs in a new recorded tab of one maximized window that
+ * stays open for the whole run.
  *
  * <p>A test runs as the role named by @Owner("admin") or @Owner("agent") on its method or class.
  */
@@ -34,8 +33,11 @@ public abstract class BaseTest implements IHookable {
   private static TestServers servers;
   private static Playwright playwright;
   private static Browser browser;
+  // Stays open for the whole run: each test gets a new tab in it.
+  private static Window mainWindow;
   protected static Api api;
 
+  // Second windows, opened by tests with two people; closed at the end of their test.
   private final List<Window> windows = new ArrayList<>();
 
   /** Who the running test signs in as. */
@@ -81,11 +83,13 @@ public abstract class BaseTest implements IHookable {
                     .setHeadless(false)
                     .setSlowMo(Config.slowMo())
                     .setArgs(List.of("--start-maximized")));
+    mainWindow = new Window(browser, Role.ADMIN);
   }
 
   @AfterSuite(alwaysRun = true)
   public void stopAll() {
     try {
+      if (mainWindow != null) mainWindow.dispose();
       if (browser != null) browser.close();
       if (api != null) {
         if (Config.isRemote()) api.cleanUp();
@@ -102,8 +106,9 @@ public abstract class BaseTest implements IHookable {
   @Override
   public void run(IHookCallBack callBack, ITestResult result) {
     System.out.println("\n=== " + result.getMethod().getDescription() + " ===");
-    role = ownerOf(result.getMethod().getConstructorOrMethod().getMethod());
-    Window window = openWindow(role);
+    role = Role.of(result.getMethod().getConstructorOrMethod().getMethod());
+    mainWindow.startTest(role);
+    Window window = mainWindow;
     steps = window.steps;
     login = window.login;
     home = window.home;
@@ -116,7 +121,9 @@ public abstract class BaseTest implements IHookable {
       callBack.runTestMethod(result);
     } finally {
       System.out.println("[" + role + "] " + (result.getThrowable() == null ? "PASSED" : "FAILED"));
-      closeWindows(getClass().getSimpleName() + "-" + result.getMethod().getMethodName());
+      String videoName = getClass().getSimpleName() + "-" + result.getMethod().getMethodName();
+      mainWindow.finishTest(videoName);
+      closeWindows(videoName);
       // Open tickets would fill the admin's queue and counts in the tests that follow.
       api.deleteTickets();
     }
@@ -142,18 +149,7 @@ public abstract class BaseTest implements IHookable {
   }
 
   private void closeWindows(String videoName) {
-    for (Window window : windows) {
-      window.close(videoName, windows.size() > 1 ? window.label() : "");
-    }
+    for (Window window : windows) window.close(videoName, window.label());
     windows.clear();
-  }
-
-  private static Role ownerOf(Method method) {
-    Owner owner = method.getAnnotation(Owner.class);
-    if (owner == null) owner = method.getDeclaringClass().getAnnotation(Owner.class);
-    if (owner == null) {
-      throw new IllegalStateException(method + " needs @Owner(\"admin\") or @Owner(\"agent\").");
-    }
-    return Role.fromOwner(owner.value());
   }
 }

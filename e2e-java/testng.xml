@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
-<!-- One test at a time, in its own browser window (two for notifications). -->
+<!-- One test at a time, each in a new tab of one browser window that stays open (a second window
+     for tests with two people). All admin tests run first, then all agent tests (RoleOrder). -->
 <suite name="Ticket Management" parallel="none" thread-count="1">
+  <listeners>
+    <listener class-name="com.ticketman.e2e.support.RoleOrder"/>
+  </listeners>
   <test name="Admin and agent" preserve-order="true">
+    <!-- Keep in sync with CLASSES in RoleOrder.java. -->
     <classes>
       <class name="com.ticketman.e2e.tests.AdminTest"/>
       <class name="com.ticketman.e2e.tests.AgentTest"/>
